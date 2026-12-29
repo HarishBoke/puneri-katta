@@ -1,0 +1,302 @@
+ $('#hPulse')._set=ff?AREAS.map(([k,l])=>{const v=+ff.sections?.[k]?.pulse||0;return`<div class="pb"><span>${l}</span><div class="bar"><b style="width:${v*10}%"></b></div><b>${v}</b></div>`}).join('')+`<p class="mut" style="font-size:13px;margin:8px 0 0">${esc(ymLabel(fm))}${ff.ai?.overall?` · Claude quality ${esc(ff.ai.overall)}/10`:''}</p>`:'<p class="mut">Shows after your first check-in.</p>';
+ // goals
+ const gs=allGoals().slice(0,5);
+ $('#hGoals')._set=gs.length?gs.map(g=>{const s=goalStat(g.u,g.gid,g.x);return`<div class="pb" style="grid-template-columns:minmax(0,1fr) 5em 2.6em"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${g.mine?'You':esc(name(g.u).split(' ')[0])}: ${esc(g.x.title)}</span><div class="bar"><b style="width:${s.pc}%"></b></div><b>${Math.round(s.pc)}%</b></div>`}).join(''):'<p class="mut">No goals yet. <a href="#goals">Add one</a>, e.g. "Lose weight 90 → 75 kg".</p>';
+ // mood
+ const pm=addMonth(ym,-1);const moodOf=m=>ids.flatMap(id=>{const c=S.ci[id]?.[m];return c?AREAS.flatMap(([k])=>c.sections?.[k]?.feelings||[]):[]});let mm=ym,fs=moodOf(ym);if(!fs.length){mm=pm;fs=moodOf(pm)}
+ if(!can('analytics_view'))$('#hMood')._set='<p class="mut">Not part of your role.</p>';
+ else if(fs.length){const cnt={};fs.forEach(f=>{const c=f.split('/')[0];cnt[c]=(cnt[c]||0)+1});const top={};fs.forEach(f=>{const l=fLabel(f);top[l]=(top[l]||0)+1});
+  $('#hMood')._set=`<div class="mix" style="height:16px">${Object.keys(WHEEL).map(c=>cnt[c]?`<i title="${c}" style="width:${cnt[c]/fs.length*100}%;background:${FCOL[c]}"></i>`:'').join('')}</div><p style="margin:8px 0 0;font-size:14px">${Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,4).map(x=>esc(x[0])).join(' · ')}</p><p class="mut" style="font-size:13px;margin:4px 0 0">${esc(ymLabel(mm))}, from shared check-ins</p>`}
+ else $('#hMood')._set='<p class="mut">Appears once check-ins open at the meeting.</p>';
+ // fund
+ const L=ledgerAll(),inc=L.filter(l=>l.kind==='contribution').reduce((s,l)=>s+ +l.amount,0),out=L.filter(l=>l.kind==='expense').reduce((s,l)=>s+ +l.amount,0);
+ $('#hFund')._set=!can('fund_view')?`<p style="margin:0;font-size:14px">${!active().includes(S.me)?'':myDue(q)>0?`Your dues for ${esc(pLabel(q))}: <b class="late">${money(myDue(q))}</b>`:`Your dues for ${esc(pLabel(q))}: <b class="good">paid</b>`}</p>`:`<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:baseline"><div><div style="font-family:'Libre Caslon Text',serif;font-size:28px;color:var(--teal)">${money(inc-out)}</div><span class="mut" style="font-size:13px">balance</span></div><div style="font-size:14px">${money(inc)} in · ${money(out)} spent</div></div><p style="margin:8px 0 0;font-size:14px">${!active().includes(S.me)?'':myDue(q)>0?`Your dues for ${esc(pLabel(q))}: <b class="late">${money(myDue(q))}</b>`:`Your dues for ${esc(pLabel(q))}: <b class="good">paid</b>`}</p>`;
+ const xs=allPosts().sort((a,b)=>b.at-a.at).slice(0,3);
+ $('#hX')._set=!can('exchange_view')?'<p class="mut">Not part of your role.</p>':xs.length?xs.map(x=>`<a class="give" href="#exchange" style="text-decoration:none;color:var(--ink)"><span><span class="tag" style="--c:${KINDS[x.kind]?.[1]||'#ddd'}">${esc(KINDS[x.kind]?.[0]||'Post')}</span> ${esc(x.title)}</span><span class="mut">${esc(name(x.u))}</span></a>`).join(''):'Nothing yet. Post a need, a lead or a book you loved.';}
+
+/* ---------- journal ---------- */
+function renderJournal(){
+ const ym=nextYm(),prevMt=meetingFor(addMonth(ym,-1)).getTime();
+ const items=Object.entries(S.journal).map(([id,j])=>({id,...j})).filter(j=>j.at>prevMt).sort((a,b)=>b.at-a.at);
+ fpDraw('journal');
+ $('#jList').innerHTML=items.length?items.map(j=>`<div class="card" style="padding:12px"><div class="row" style="justify-content:space-between"><span><span class="pill">${esc(j.area)}</span> ${fTags(j.feelings)}</span><span class="mut">${fmtD(new Date(j.at))}</span></div><p style="white-space:pre-wrap;margin:8px 0">${esc(j.text)}</p><div class="row"><button class="ghost" data-pull="${esc(j.id)}">Add to check-in</button><button class="ghost" data-jdel="${esc(j.id)}">Delete</button></div></div>`).join(''):'No moments since the last meeting.';
+}
+$('#jSave').addEventListener('click',async()=>{
+ const t=$('#jText').value.trim();if(!t||!db||!S.me)return;
+ await put(`data/users/${S.me}/lists/journal/${uid()}`,{at:Date.now(),area:$('#jArea').value,feelings:[...jFeel],feel:jFeel.length?(VAL[jFeel[0].split('/')[0]]??-1):0,text:t}).then(()=>{$('#jText').value='';jFeel=[];fpDraw('journal');$('#jMsg').textContent='Saved privately.'}).catch(()=>$('#jMsg').textContent='Could not save.');
+});
+$('#jList').addEventListener('click',async e=>{
+ const p=e.target.dataset.pull,d=e.target.dataset.jdel;
+ if(d){del(`data/users/${S.me}/lists/journal/${d}`);return}
+ if(p){await loadForm();const j=S.journal[p];const a=S.form.sections[j.area],ps=pts(a),pt={t:`${new Date(j.at).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}: ${j.text}`,n:'',i:j.feel>0?1:j.feel<0?-1:0};if(ps.length===1&&!ps[0].t&&!ps[0].n)ps[0]=pt;else ps.push(pt);sync(a);a.feelings=a.feelings||[];(j.feelings||[]).forEach(f=>{if(!a.feelings.includes(f)&&a.feelings.length<5)a.feelings.push(f)});autosave();renderForm();e.target.textContent='Added';}
+});
+
+/* ---------- exchange ---------- */
+const KINDS={need:['Need','#f3b38f'],lead:['Lead','#9fd3d6'],rec:['Recommendation','#a9dcc0'],book:['Book','#cdb8ec'],insight:['Learning','#ecd58f']};
+const URG=['','Low','Medium','High'];
+let xf='all',xMax=20;
+const allPosts=()=>active().flatMap(u=>Object.entries(S.posts[u]||{}).map(([id,p])=>({...p,id,u})));
+const allReps=()=>active().flatMap(u=>Object.entries(S.reps[u]||{}).map(([id,r])=>({...r,id,u})));
+const safeUrl=u=>/^https:\/\//i.test(u||'')?u:'';
+function outcome(p,reps){const o=reps.filter(r=>r.pid===p.id&&r.type==='outcome'&&r.u===p.to).sort((a,b)=>b.at-a.at)[0];return o}
+function renderExchange(){const pc=$('#xPost')?.closest('.card');if(pc)pc.style.display=can('exchange_post')?'':'none';document.body.classList.toggle('no-xpost',!can('exchange_post'));if(!can('exchange_view')){$('#xList').innerHTML='<p class="mut">The exchange is not available for your role.</p>';$('#xFilter').innerHTML='';$('#xStats').innerHTML='';$('#xMatch').style.display='none';return}
+ const ids=active();
+ $('#xFilter').innerHTML=[['all','All'],['openneed','Open needs'],...Object.entries(KINDS).map(([k,v])=>[k,v[0]+'s'])].map(([k,l])=>`<button type="button" class="chip ${xf===k?'cur':''}" data-xf="${k}" style="--c:${KINDS[k]?.[1]||'#bcd'}">${l}</button>`).join('');
+ const to=$('#xTo'),tv=to.value;to.innerHTML=ids.filter(i=>i!==S.me).map(i=>`<option value="${esc(i)}" ${i===tv?'selected':''}>${esc(name(i))}</option>`).join('');
+ const reps=allReps();let ps=allPosts();
+ if(xf==='openneed')ps=ps.filter(p=>p.kind==='need'&&p.status!=='done');else if(xf!=='all')ps=ps.filter(p=>p.kind===xf);
+ ps.sort((a,b)=>(b.kind==='need'&&b.status!=='done')-(a.kind==='need'&&a.status!=='done')||b.at-a.at);const more=ps.length>xMax;ps=ps.slice(0,xMax);
+ $('#xList').innerHTML=ps.length?ps.map(p=>{const k=KINDS[p.kind]||['Post','#ddd'],rs=reps.filter(r=>r.pid===p.id&&r.type!=='outcome').sort((a,b)=>a.at-b.at),o=p.kind==='lead'?outcome(p,reps):null,mine=p.u===S.me,link=safeUrl(p.link);
+  const meta=p.kind==='lead'?`For <b>${esc(name(p.to))}</b>${p.val?' · est '+money(p.val):''}${o?` · <b class="${o.status==='won'?'good':o.status==='lost'?'late':''}">${esc(o.status)}${o.val?' '+money(o.val):''}</b>`:' · not yet updated'}`:p.kind==='need'?`${esc(URG[p.urg]||'')} urgency · ${p.status==='done'?`<b class="good">Solved${p.by?' by '+esc(name(p.by)):''}</b>`:'<b class="late">Open</b>'}`:p.kind==='book'&&p.author?'by '+esc(p.author):p.kind==='rec'&&p.cat?esc(p.cat):'';
+  return`<article class="card xc"><div class="row" style="justify-content:space-between"><span class="tag" style="--c:${k[1]}">${k[0]}</span><span class="mut">${esc(name(p.u))} · ${fmtD(new Date(p.at))}</span></div>
+  <h3>${esc(p.title)}</h3>${meta?`<div class="mut">${meta}</div>`:''}${p.det?`<p>${esc(p.det)}</p>`:''}${link?`<a href="${esc(link)}" target="_blank" rel="noopener">${esc(link.replace(/^https:\/\//,'').slice(0,60))}</a>`:''}
+  ${rs.map(r=>`<div class="rep"><b>${esc(name(r.u))}:</b> ${esc(r.text)}</div>`).join('')}
+  <div class="row" style="margin-top:8px"><input data-rin="${esc(p.id)}" placeholder="${p.kind==='need'?'I can help…':'Reply'}" style="flex:1 1 160px"><button class="ghost" data-rsend="${esc(p.id)}" data-own="${esc(p.u)}">Send</button></div>
+  ${mine&&p.kind==='need'&&p.status!=='done'?`<div class="row" style="margin-top:8px"><select data-byfor="${esc(p.id)}" style="flex:1 1 140px"><option value="">Solved by…</option>${ids.filter(i=>i!==S.me).map(i=>`<option value="${esc(i)}">${esc(name(i))}</option>`).join('')}<option value="other">Outside help</option></select><button class="ghost" data-done="${esc(p.id)}">Mark solved</button></div>`:''}
+  ${p.kind==='lead'&&p.to===S.me?`<div class="row" style="margin-top:8px"><select data-ost="${esc(p.id)}" style="flex:1 1 120px"><option value="contacted">Contacted</option><option value="won">Won</option><option value="lost">Lost</option></select><input data-oval="${esc(p.id)}" type="number" inputmode="decimal" placeholder="Won value ₹" style="flex:1 1 110px"><button class="ghost" data-osave="${esc(p.id)}">Update lead</button></div>`:''}
+  ${mine?`<button class="ghost" data-xdel="${esc(p.id)}" style="min-height:32px;margin-top:8px">Delete</button>`:''}</article>`}).join(''):'<p class="mut">Nothing here yet. Post a need, a lead or a book you loved.</p>';if(more)$('#xList').insertAdjacentHTML('beforeend','<button class="ghost" id="xMore" style="width:100%">Show more</button>');
+ const all=allPosts();
+ const st=ids.map(i=>{const given=all.filter(p=>p.kind==='lead'&&p.u===i),got=all.filter(p=>p.kind==='lead'&&p.to===i),won=all.filter(p=>p.kind==='lead'&&p.u===i).map(p=>outcome(p,reps)).filter(o=>o?.status==='won').reduce((s,o)=>s+ +(o.val||0),0),helped=all.filter(p=>p.kind==='need'&&p.by===i).length,shared=all.filter(p=>p.u===i&&['book','rec','insight'].includes(p.kind)).length,needs=all.filter(p=>p.kind==='need'&&p.u===i).length;return{i,given:given.length,got:got.length,won,helped,shared,needs,score:given.length*2+helped*2+shared}}).sort((a,b)=>b.score-a.score);
+ $('#xStats').innerHTML=st.length?st.map(s=>`<div class="give"><span><b>${esc(name(s.i))}</b><br><span class="mut" style="font-size:13px">${s.given} leads given${s.won?' ('+money(s.won)+' won)':''} · ${s.got} received · helped ${s.helped} · shared ${s.shared} · asked ${s.needs}</span></span><span class="pill">${s.score}</span></div>`).join('')+'<p class="mut" style="font-size:13px">Give score: 2 per lead given, 2 per need solved for someone, 1 per book, recommendation or learning shared.</p>':'';
+ $('#xMatch').style.display=sample?'':'none';
+}
+function xShow(){const k=$('#xKind').value;document.querySelectorAll('.kf').forEach(d=>d.classList.toggle('on',d.dataset.k===k));$('#xTitle').placeholder=XEX[k][0];$('#xDet').placeholder=XEX[k][1]}
+$('#xKind').addEventListener('change',xShow);xShow();
+$('#xList').addEventListener('click',e=>{if(e.target.id==='xMore'){xMax+=20;renderExchange()}});
+$('#xFilter').addEventListener('click',e=>{const b=e.target.closest('[data-xf]');if(b){xf=b.dataset.xf;renderExchange()}});
+$('#xPost').addEventListener('click',async()=>{const kind=$('#xKind').value,title=$('#xTitle').value.trim();if(!title)return fieldErr('#xTitle','Add a title.');
+ const p={kind,title,det:$('#xDet').value.trim(),link:safeUrl($('#xLink').value.trim()),at:Date.now()};
+ if(kind==='lead'){p.to=$('#xTo').value;p.val=+$('#xVal').value||0;if(!p.to)return fieldErr('#xTo','Pick the member the lead is for.');}
+ if(kind==='need'){p.urg=+$('#xUrg').value;p.status='open'}if(kind==='book')p.author=$('#xAuth').value.trim();if(kind==='rec')p.cat=$('#xCat').value.trim();
+ try{await putS(`xch/${S.me}/p/${uid()}`,{at:p.at},p);['#xTitle','#xDet','#xLink','#xVal','#xAuth','#xCat'].forEach(s=>$(s).value='');$('#xMsg').textContent=' Posted.'}catch(e){$('#xMsg').textContent=' Could not post.'}});
+$('#xList').addEventListener('click',async e=>{const d=e.target.dataset;
+ if(d.rsend){const inp=document.querySelector(`[data-rin="${CSS.escape(d.rsend)}"]`),t=inp.value.trim();if(!t)return;{const at=Date.now();await putS(`xch/${S.me}/r/${uid()}`,{at},{pid:d.rsend,owner:d.own,text:t,at})}inp.value=''}
+ if(d.done){const by=document.querySelector(`[data-byfor="${CSS.escape(d.done)}"]`).value;const{_raw,locked,...p}=S.posts[S.me][d.done];await putS(`xch/${S.me}/p/${d.done}`,{at:p.at},{...p,status:'done',by:by&&by!=='other'?by:null,doneAt:Date.now()})}
+ if(d.osave){const st=document.querySelector(`[data-ost="${CSS.escape(d.osave)}"]`).value,v=+document.querySelector(`[data-oval="${CSS.escape(d.osave)}"]`).value||0;{const at=Date.now();await putS(`xch/${S.me}/r/${uid()}`,{at},{pid:d.osave,type:'outcome',status:st,val:v,at})}}
+ if(d.xdel){if(await ask('Delete this post?','It is removed from the exchange for everyone.','Delete post',true)){try{await del(`xch/${S.me}/p/${d.xdel}`);toast('Post deleted','ok')}catch(x){toast('Could not delete the post','err')}}}
+});
+$('#xMatch').addEventListener('click',async()=>{const o=$('#xMatchOut'),b=$('#xMatch');b.disabled=true;o.textContent='Looking for matches…';
+ const ym=nextYm(),pm=addMonth(ym,-1);
+ const posts=allPosts().map(p=>`[${KINDS[p.kind]?.[0]}${p.kind==='need'?(p.status==='done'?', solved':', OPEN'):''}] ${name(p.u)}: ${p.title}${p.det?' — '+p.det:''}${p.kind==='lead'?' (for '+name(p.to)+')':''}${p.cat?' ['+p.cat+']':''}`).join('\n');
+ const issues=active().map(id=>{const c=S.ci[id]?.[ym]||S.ci[id]?.[pm];if(!c)return'';const bz=c.sections?.business;return`${name(id)}: issue "${c.issue?.title||'none'}" ask "${c.issue?.ask||'none'}"${bz&&!bz.private?'; business: '+(bz.text||'').slice(0,300):''}`}).filter(Boolean).join('\n');
+ try{const r=await sample(`You help a confidential founders' Trust Group (ASCENT model, non-competing entrepreneurs) give to each other. From the exchange posts and latest check-in issues below, suggest up to 6 concrete matches in plain text, one per line: "Name A → Name B: why, and the first step". Cover open needs that someone else's posts, recommendations or business could meet; shared books or learnings that fit someone's current issue; and possible leads between members' businesses. Use only facts given; if a match is a guess, say so. Then one line on who has asked a lot but given little, gently. No markdown symbols.\n\nEXCHANGE:\n${posts||'(empty)'}\n\nCHECK-IN ISSUES:\n${issues||'(none)'}`,{modelTier:'default',onText:({text})=>{o.textContent=text}});o.textContent=r.text}
+ catch(err){o.textContent='Could not find matches. Try again.'}b.disabled=false});
+
+/* ---------- meeting board ---------- */
+function monthsList(){const n=nextYm();const out=[];for(let i=0;i<12;i++)out.push(addMonth(n,-i));return out}
+function renderMeetingSel(){const s=$('#mtYm'),v=s.value||nextYm();s.innerHTML=monthsList().map(ym=>`<option value="${ym}" ${ym===v?'selected':''}>${ymLabel(ym)}</option>`).join('')}
+$('#mtCards').addEventListener('click',async e=>{if(e.target.id!=='relNow')return;if(!await ask('Open check-ins now?','Every member can read all submitted check-ins for this month from now on. This cannot be undone.','Open check-ins'))return;e.target.disabled=true;toast('Check-ins opened for everyone','ok');await releaseMonth($('#mtYm').value)});
+$('#mtYm').addEventListener('change',()=>{AE=null;renderMeeting();$('#brief').textContent=''});
+function renderMeeting(){
+ const ym=$('#mtYm').value||nextYm(),mt=meetingFor(ym),dl=deadline(ym),ids=active();
+ $('#mtTitle').textContent=`${ymLabel(ym)} meeting`;renderNotes(ym);renderAgenda(ym);renderMtGoals();renderLast(ym);
+ const subs=ids.filter(id=>S.ci[id]?.[ym]).map(id=>({id,...S.ci[id][ym]})),miss=ids.filter(id=>!S.ci[id]?.[ym]),lt=subs.filter(c=>c.late).length;
+ $('#mtHead').innerHTML=`<div class="mh1"><b>${esc(fmtD(mt))}, ${esc(fmtT(mt))}</b><span>${esc(venueFor(ym)||'Venue not set yet')}</span></div><p class="mut" style="font-size:14px;margin:6px 0 10px">Check-ins close ${esc(fmtD(dl))}, ${esc(fmtT(dl))}</p>
+ <div class="who">${ids.map(id=>{const c=S.ci[id]?.[ym];return`<span class="${c?(c.late?'lt':'on'):''}">${avi(id,20)}<i></i>${esc(name(id))}</span>`}).join('')}</div>
+ <p class="mut" style="font-size:13px;margin:8px 0">${subs.length-lt} on time · ${lt} late · ${miss.length} not in yet${miss.length?': '+miss.map(i=>esc(name(i))).join(', '):''}</p><a href="${esc(calUrl(ym))}" target="_blank" rel="noopener" style="color:var(--teal);font-weight:600">Add to my calendar</a>`;
+ if(!can('board_view')){$('#mtCards').innerHTML='<p class="mut">Reading check-ins is not part of your role.</p>';$('#briefCard').style.display='none';return}
+ subs.sort((a,b)=>(b.issue?.sev||0)-(a.issue?.sev||0));
+ const sealedN=subs.filter(c=>c.sealed).length,open=!!S.relKey[ym]||!subs.some(c=>c._raw?.tl);
+ const relBtn=mgr()&&!relOf(ym)&&S.mk[ym]?`<div class="notice">Check-ins open automatically 15 minutes before the meeting. <button class="ghost" id="relNow" style="min-height:36px;margin-inline-start:6px">Open check-ins now</button></div>`:'';
+ if(!open&&sealedN){$('#mtCards').innerHTML=relBtn+`<div class="card" style="text-align:center;padding:24px 16px"><div class="score">${sealedN}</div><p style="margin:6px 0 0"><b>check-in${sealedN>1?'s':''} sealed until the meeting</b></p><p class="mut">Opens ${fmtD(new Date(mt.getTime()-15*60e3))}, ${fmtT(new Date(mt.getTime()-15*60e3))}. Nobody's screen, admins included, shows them before then.</p></div>`;$('#briefCard').style.display='none';return}
+ $('#mtCards').innerHTML=relBtn+(subs.length?subs.map(c=>`<article class="card ci"><h3>${esc(name(c.id))}</h3><div class="meta">${c.late?'<span class="pill late">Late</span>':'<span class="pill good">On time</span>'}${c.ai?`<span class="pill">Quality ${esc(c.ai.overall)}/10</span>`:''}<span class="pill">Sev ${esc(c.issue?.sev||1)} ${esc(SEV[c.issue?.sev||1])}</span></div>
+ ${c.issue?.title?`<p><b>Issue:</b> ${esc(c.issue.title)}${c.issue.ask?`<br><span class="mut">Ask: ${esc(c.issue.ask)}</span>`:''}</p>`:''}
+ ${AREAS.map(([k,l])=>{const s=c.sections?.[k];if(!s)return'';return s.private?`<details><summary>${l} <span class="mut">· kept private</span></summary></details>`:`<details><summary>${l} <span class="mut">· pulse ${esc(s.pulse)}/10</span> ${fTags(s.feelings)}</summary>${ptsView(s)}</details>`}).join('')}</article>`).join(''):`<p class="mut">No check-ins for ${ymLabel(ym)} yet.</p>`);
+ $('#briefCard').style.display=subs.length&&can('brief_generate')?'':'none';$('#briefBtn').textContent=sample?'Write brief':'Copy for Claude brief';
+}
+$('#briefBtn').addEventListener('click',async()=>{if(!sample){const ym=$('#mtYm').value,subs=active().filter(id=>S.ci[id]?.[ym]).map(id=>({n:name(id),...S.ci[id][ym]}));const txt=subs.map(c=>`${c.n} (issue sev ${c.issue?.sev}: ${c.issue?.title||'none'}; ask: ${c.issue?.ask||'none'})\n`+AREAS.map(([k,l])=>{const s=c.sections?.[k];return s?.private?`${l}: private`:`${l}: ${s?.text||''} | ${s?.nums||''}`}).join('\n')).join('\n\n');navigator.clipboard?.writeText(`Prepare the facilitator for a confidential founders' Trust Group meeting. From these check-ins give: common themes, who needs most support, suggested order for issues with one probing question each, and worrying numbers. Under 250 words.\n\n${txt}`).then(()=>{$('#brief').textContent='Copied. Open claude.ai in a new chat and paste to get the brief.'},()=>{});return}
+ const ym=$('#mtYm').value,subs=active().filter(id=>S.ci[id]?.[ym]).map(id=>({n:name(id),...S.ci[id][ym]}));
+ const b=$('#brief');b.textContent='Reading check-ins…';$('#briefBtn').disabled=true;
+ const txt=subs.map(c=>`${c.n} (issue sev ${c.issue?.sev}: ${c.issue?.title||'none'}; ask: ${c.issue?.ask||'none'})\n`+AREAS.map(([k,l])=>{const s=c.sections?.[k];return s?.private?`${l}: private`:`${l} (pulse ${s?.pulse}; feeling ${(s?.feelings||[]).map(fLabel).join(', ')||'n/a'}): ${s?.text||''} | ${s?.nums||''}`}).join('\n')).join('\n\n');
+ try{const r=await sample(`You prepare the facilitator for a confidential founders' Trust Group meeting. From these check-ins, write a short brief in plain text: 1) three to five common themes across members, 2) who needs the most support and why, 3) suggested order for issue discussion with one probing question each, 4) any numbers that look worrying, 5) open needs and new leads from the exchange worth a minute in the meeting, 6) follow-ups and action items carried from last meeting. Use names as given. Under 300 words. No markdown symbols.\n\n${txt}\n\nFROM LAST MEETING:\n${(()=>{const n=notesFor(addMonth(ym,-1));return n?[...(n.actions||[]).map(a=>(a.uid?name(a.uid):a.owner)+': '+a.task),...(n.followups||[])].join('\n'):'(none)'})()}\n\nEXCHANGE:\n${allPosts().filter(p=>p.at>meetingFor(addMonth(ym,-1)).getTime()||(p.kind==='need'&&p.status!=='done')).map(p=>`${KINDS[p.kind]?.[0]} from ${name(p.u)}: ${p.title}`).join('\n')||'(none)'}`,{modelTier:'default',onText:({text})=>{b.textContent=text}});b.textContent=r.text}
+ catch(err){b.textContent='Could not write the brief. Try again.'}
+ b.style.whiteSpace='pre-wrap';$('#briefBtn').disabled=false;
+});
+
+/* ---------- meeting notes (Plaud) ---------- */
+const PLAUD='Plaud Web MCP';let NP={ym:null,recs:null,busy:false,draft:null,msg:''};
+const nameToId=n=>{n=String(n||'').trim().toLowerCase();if(!n)return null;const ids=Object.keys(S.members);return ids.find(id=>name(id).toLowerCase()===n)||ids.find(id=>name(id).toLowerCase().split(' ')[0]===n.split(' ')[0])||null};
+function notesView(n){const li=a=>a.length?`<ul class="tight">${a.map(x=>`<li>${x}</li>`).join('')}</ul>`:'';
+ return(n.summary?`<p style="white-space:pre-wrap">${esc(n.summary)}</p>`:'')+
+ (n.decisions?.length?`<b>Decisions</b>${li(n.decisions.map(esc))}`:'')+
+ (n.takeaways?.length?`<b>Takeaways</b>${li(n.takeaways.map(t=>`<b>${esc(t.uid?name(t.uid):t.name)}:</b> ${esc(t.text)}`))}`:'')+
+ (n.actions?.length?`<b>Action items</b>${li(n.actions.map(a=>`${esc(a.uid?name(a.uid):a.owner)} — ${esc(a.task)}${a.due?` <span class="mut">(by ${esc(a.due)})</span>`:''}`))}`:'')+
+ (n.followups?.length?`<b>Follow up next meeting</b>${li(n.followups.map(esc))}`:'')+
+ `<p class="mut" style="font-size:13px">From the Plaud summary · saved ${esc(new Date(n.at).toLocaleDateString('en-IN',{day:'numeric',month:'short'}))}. No recording or transcript is stored.</p>`}
+function renderNotes(ym){const c=$('#notesCard');if(!c)return;if(NP.ym!==ym){NP={ym,recs:null,busy:false,draft:null,msg:''}}
+ const n=notesFor(ym);let h='<h3>Meeting notes</h3>';if(!can('notes_view')&&!can('notes_edit')){c.innerHTML=h+'<p class="mut">Not available for your role.</p>';return}
+ h+=n?notesView(n):'<p class="mut">After the meeting the scribe pastes the Plaud summary here. Only decisions, takeaways and action items are kept.</p>';
+ if(can('notes_edit')){if(!NP.open)h+=`<button class="ghost" id="nOpen">${n?'Replace or edit notes':'Add meeting notes'}</button>`;else{
+  h+=`<div style="border-top:1px solid var(--rule);margin-top:12px;padding-top:10px">`;
+  h+=`<label for="nRaw">Paste the Plaud summary or notes</label><textarea id="nRaw" style="min-height:110px" placeholder="Copy the summary from the Plaud app and paste it here">${esc(NP.raw||'')}</textarea>
+  <button id="nExtract" style="margin-top:8px" ${NP.busy?'disabled':''}>${NP.busy?'Working…':sample?'Keep only what matters':'Write notes from this'}</button>`;
+  const d=NP.draft;if(d){h+=`<p class="mut" style="margin-top:12px">Check and edit before saving. One item per line.</p>
+  <label for="nSum">Summary</label><textarea id="nSum" style="min-height:70px">${esc(d.summary||'')}</textarea>
+  <label for="nDec">Decisions</label><textarea id="nDec" style="min-height:70px">${esc((d.decisions||[]).join('\n'))}</textarea>
+  <label for="nTak">Takeaways (Name: takeaway)</label><textarea id="nTak">${esc((d.members||[]).flatMap(m=>(m.takeaways||[]).map(t=>`${m.name}: ${t}`)).join('\n'))}</textarea>
+  <label for="nAct">Action items (Owner — task — by when)</label><textarea id="nAct">${esc((d.actions||[]).map(a=>[a.owner,a.task,a.due].filter(Boolean).join(' — ')).join('\n'))}</textarea>
+  <label for="nFol">Follow up next meeting</label><textarea id="nFol" style="min-height:60px">${esc((d.followups||[]).join('\n'))}</textarea>
+  <div class="row" style="margin-top:10px"><button id="nSave">Save notes for the group</button><button class="ghost" id="nCancel">Cancel</button></div>`}else h+=`<button class="ghost" id="nCancel" style="margin-top:8px">Cancel</button>`;
+  h+=`<p class="mut" id="nMsg">${esc(NP.msg)}</p></div>`}}
+ c.innerHTML=h}
+function plaudErr(e){const c=e?.code;return c==='server_not_connected'||c==='server_not_found'?'Plaud is not connected. In Claude: Customize → Connectors → add "Plaud Web MCP", then try again, or paste the notes below.':c==='needs_reauth'?'Plaud needs you to sign in again: Claude → Customize → Connectors.':c==='not_in_manifest'||c==='approval_required'||c==='blocked_by_policy'?'Plaud was not allowed for this page. Allow it when asked, or paste the notes below.':c==='held_export'&&e.message?e.message:'Could not reach Plaud just now. Paste the notes below instead.'}
+function textOf(res){const t=(res?.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n');return t||JSON.stringify(res?.payload??'')}
+function findArr(p){if(Array.isArray(p))return p;if(p&&typeof p==='object'){for(const k of['files','data','items','recordings','results','list'])if(Array.isArray(p[k]))return p[k];for(const v of Object.values(p)){const a=findArr(v);if(a)return a}}return null}
+$('#notesCard').addEventListener('click',async e=>{const id=e.target.id,ym=$('#mtYm').value||nextYm();
+ if(id==='nOpen'){NP.open=true;renderNotes(ym);return}
+ if(id==='nCancel'){NP={ym,recs:null,busy:false,draft:null,msg:''};renderNotes(ym);return}
+ if(id==='nPlaud'){NP.busy=true;NP.msg='Loading recordings…';renderNotes(ym);try{const res=await mcp.callTool(PLAUD,'list_files',{});let arr=findArr(res.payload);if(!arr){for(const b of res.content||[]){try{const j=JSON.parse(b.text);arr=findArr(j)||arr}catch(x){}}}
+   arr=(arr||[]).slice(0,25).map(x=>({id:x.id??x.file_id??x.fileId??x.uuid,title:String(x.title??x.name??x.filename??x.file_name??'Recording'),when:String(x.start_time??x.created_at??x.createdAt??x.date??x.start_at??'').slice(0,16)})).filter(x=>x.id!=null);
+   NP.recs=arr;NP.msg=arr.length?'Pick this group\'s meeting.':'No recordings found in Plaud.'}catch(err){NP.msg=plaudErr(err)}NP.busy=false;renderNotes(ym);return}
+ if(id==='nUse'){const rec=NP.recs?.[+$('#nRec').value];if(!rec)return;NP.busy=true;NP.msg='Fetching the Plaud summary…';renderNotes(ym);
+  try{let key='file_id';try{const d=await mcp.describeTool(PLAUD,'get_note');const sc=d.inputSchema||{};key=(sc.required||[])[0]||Object.keys(sc.properties||{}).find(k=>/id/i.test(k))||key}catch(x){}
+   const res=await mcp.callTool(PLAUD,'get_note',{[key]:rec.id});NP.raw=textOf(res).slice(0,60000);NP.source='plaud';NP.msg='Loaded. Now tap "Keep only what matters".'}catch(err){NP.msg=plaudErr(err)}NP.busy=false;renderNotes(ym);return}
+ if(id==='nExtract'){const raw=($('#nRaw').value||'').trim();if(!raw){NP.msg='Paste or load the notes first.';renderNotes(ym);return}if(!sample){NP.raw=raw;NP.draft={summary:raw.slice(0,600),decisions:[],members:[],actions:[],followups:[]};NP.msg='In-app Claude is not available here. Fill the boxes below from the summary.';renderNotes(ym);return}NP.raw=raw;if(!NP.source)NP.source='paste';NP.busy=true;NP.msg='Claude is picking out decisions and action items…';renderNotes(ym);
+  const names=active().map(name).join(', ');
+  try{const v=await sample.json(`You prepare the record of a confidential ASCENT founders' Trust Group meeting ("${S.cfg.name}"). Members: ${names}.
+From the meeting notes below, keep ONLY: group decisions; for each member, the key advice or takeaways the group gave on their issue; concrete action items (owner, task, due date if said); topics to follow up next meeting. DROP small talk, jokes, logistics chatter, anything unrelated to members' issues, verbatim quotes, and personal details beyond what the action needs. Keep numbers. Owner must be one of the member names exactly, or "Group". Be brief: each item one line, under 25 words.
+Return JSON only: {"summary":"2-3 sentences","decisions":["..."],"members":[{"name":"...","takeaways":["..."]}],"actions":[{"owner":"...","task":"...","due":"..."}],"followups":["..."]}
+
+NOTES:
+${raw}`,{modelTier:'default'});NP.draft=v;NP.msg=''}catch(err){NP.msg=err?.code==='rate_limited'?'Claude is busy; try again in a minute.':'Could not process the notes. Try again.'}NP.busy=false;renderNotes(ym);return}
+ if(id==='nSave'){const L=s=>($(s).value||'').split('\n').map(x=>x.trim()).filter(Boolean);
+  const takeaways=L('#nTak').map(l=>{const i=l.indexOf(':');const nm=i>0?l.slice(0,i).trim():'';return{name:nm,uid:nameToId(nm),text:i>0?l.slice(i+1).trim():l}});
+  const actions=L('#nAct').map(l=>{const p=l.split(/\s+[—–-]\s+/);return{owner:p[0]||'Group',uid:nameToId(p[0]),task:p[1]||l,due:p[2]||'',done:false}});
+  const notes={summary:$('#nSum').value.trim(),decisions:L('#nDec'),takeaways,actions,followups:L('#nFol'),source:'paste',at:Date.now()};
+  e.target.disabled=true;try{if(S.admin){const m0=S.meetings[ym]||{};const{_raw,locked,date,pub,rel,fk,...sec}=m0;await putS(`meetings/${ym}`,{date:date||null,...(pub?{pub}:{}),...(rel?{rel}:{}),...(fk?{fk}:{})},{...sec,notes})}else await putS(`notes/${S.me}/m/${ym}`,{at:notes.at},{notes});NP={ym,recs:null,busy:false,draft:null,msg:''};NP.msg='';}catch(err){NP.msg='Could not save. Try again.';e.target.disabled=false}renderNotes(ym)}});
+function myActions(){const ym=nextYm(),p=addMonth(ym,-1);return(notesFor(p)?.actions||[]).filter(a=>a.uid===S.me)}
+
+/* ---------- goals & analytics ---------- */
+$('#yrBtn').addEventListener('click',async()=>{const o=$('#yrOut'),b=$('#yrBtn');if(!sample){o.textContent='Needs Claude access for this page.';return}
+ const y=String(new Date().getFullYear()),ms=Object.keys(S.full).filter(m=>m.startsWith(y)).sort();if(!ms.length){o.textContent='No submitted check-ins this year yet.';return}
+ b.disabled=true;o.textContent='Reading your year…';
+ const g=Object.entries(S.myGoals).map(([id,x])=>`${x.title}: start ${x.start}, target ${x.target} ${x.unit}; monthly: ${ms.map(m=>m.slice(5)+'='+(S.full[m]?.form?.gv?.[id]??'-')).join(', ')}`).join('\n');
+ const cs=ms.map(m=>{const f=S.full[m].form;return`${ymLabel(m)}\n`+AREAS.map(([k,l])=>{const a=f.sections[k];return`${l} (pulse ${a.pulse}; feelings ${(a.feelings||[]).map(fLabel).join(', ')||'-'}): ${(a.text||'').slice(0,500)} | ${a.nums||''}`}).join('\n')+`\nIssue: ${f.issue?.title||'-'}`}).join('\n\n');
+ try{const r=await sample(`Write a founder's private year-in-review for their Trust Group, in second person, warm and candid, plain text, under 450 words. Sections: The year in one line; Business (trend in numbers, best and hardest months); Personal and Family; Feelings pattern (which emotions recurred and when); Goals (progress vs target with numbers; on track or not); Issues that kept coming back; Three things to carry into next year. Use only these facts.\n\nGOALS:\n${g||'(none set)'}\n\nCHECK-INS:\n${cs}`,{modelTier:'complex',onText:({text})=>{o.textContent=text}});o.textContent=r.text;$('#yrCopy').style.display=''}
+ catch(err){o.textContent='Could not write it. Try again.'}b.disabled=false});
+$('#yrCopy').addEventListener('click',e=>navigator.clipboard?.writeText($('#yrOut').textContent).then(()=>e.target.textContent='Copied',()=>{}));
+function mixHTML(title,ms,get){
+ const rows=ms.map(m=>{const fs=get(m),n=fs.length,cnt={};fs.forEach(f=>{const c=f.split('/')[0];cnt[c]=(cnt[c]||0)+1});const top={};fs.forEach(f=>{const l=fLabel(f);top[l]=(top[l]||0)+1});const t=Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]);return{m,n,cnt,t}});
+ if(!rows.some(r=>r.n))return'';
+ return`<h3 style="margin-top:26px">${title}</h3>${rows.map(r=>`<div style="display:grid;grid-template-columns:minmax(0,7em) minmax(0,1fr);gap:10px;align-items:center;margin:6px 0"><span class="mut">${ymLabel(r.m).split(' ')[0].slice(0,3)}</span><div><div class="mix">${Object.keys(WHEEL).map(c=>r.cnt[c]?`<i title="${c}: ${r.cnt[c]}" style="width:${r.cnt[c]/r.n*100}%;background:${FCOL[c]}"></i>`:'').join('')}</div>${r.t.length?`<span class="mut" style="font-size:13px">${r.t.map(esc).join(', ')}</span>`:''}</div></div>`).join('')}<p class="mut" style="font-size:13px">${Object.keys(WHEEL).map(c=>`<span class="tag" style="--c:${FCOL[c]}">${c}</span>`).join('')}</p>`}
+/* ---------- calendar feed (schedule only, for the calendar sync task) ---------- */
+function calFeed(){const start=nextYm(),out=[];for(let i=0;i<12;i++){const ym=addMonth(start,i),s=meetingFor(ym),v=typeof venuePlan==='function'?venuePlan(ym):null,ag=agendaFor(ym);
+ out.push({ym,start:s.toISOString(),mins:ag.reduce((a,r)=>a+(+r.m||0),0)||(+S.cfg.meetMins||180),venue:v?.venue||'',address:v?.address||'',cancelled:v?.status==='Cancelled',agenda:ag.map(r=>`${r.t} (${r.m} min)`).join(', ')})}
+ const BD=['SU','MO','TU','WE','TH','FR','SA'],wk=+(S.cfg.meetWeek||2),first=meetingFor(start);const ag0=(S.cfg.agendaT||AG_DEF);
+ const series={rrule:`RRULE:FREQ=MONTHLY;BYDAY=${wk>=5?-1:wk}${BD[+(S.cfg.meetDay??4)]}`,time:S.cfg.meetTime||'10:00',mins:ag0.reduce((a,r)=>a+(+r.m||0),0)||180,firstDate:`${first.getFullYear()}-${String(first.getMonth()+1).padStart(2,'0')}-${String(first.getDate()).padStart(2,'0')}`,agenda:ag0.map(r=>`${r.t} (${r.m} min)`).join(', ')};
+ const members=Object.keys(S.members).filter(id=>S.roster[id]?.ok&&!isInactive(id));
+ const events=eventRecs().filter(e=>evStart(e).getTime()>Date.now()-30*864e5).map(e=>({eid:e.eid,title:e.title,type:e.type||'',date:e.date,start:e.start||'',end:e.end||'',place:e.place||'',details:e.details||'',cancelled:!!e.cancelled}));
+ return{tz:(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone}catch(x){return'Asia/Kolkata'}})(),name:S.cfg.name,calOwner:S.cfg.calOwner||'',appUrl:S.cfg.appUrl||'',series,members,meetings:out,events}}
+let calT=null;function calPush(){if(!mgr()||!S.cfg.calOn||!KEY||!S.loaded)return;clearTimeout(calT);calT=setTimeout(async()=>{const f=calFeed(),j=JSON.stringify(f);if(j===S.calLast)return;const mine=S.fac[S.me]?.calfeed;try{await put(`fac/${S.me}/c/cal`,{...f,at:Date.now()});S.calLast=j}catch(x){}},4000)}
+const csW={};function watchCal(){if(!db)return;for(const[id,r]of Object.entries(S.rosterBase||{}))if((r.admin||ADMINR.includes(r.role))&&!csW[id]){csW[id]=1;db.doc(`fac/${id}/c/calstat`).onSnapshot(s=>{S.calstat={...(S.calstat||{}),[id]:s.exists?s.data():null};if(view()==='setup')renderSetup()},()=>{})}}
+function calStat(){let b=null;for(const c of Object.values(S.calstat||{}))if(c&&(!b||(c.at||0)>(b.at||0)))b=c;return b}
+$('#sTabs').addEventListener('click',e=>{const t=e.target.closest('button')?.dataset.st;if(!t)return;S.stab=t;renderSetup()});
+/* ---------- avatars ---------- */
+const AVC=['#a34a1f','#2f6f8f','#6b4fa0','#2f8f5b','#b07a1c','#8f2f5a'];
+function avi(id,sz=22){const m=S.members[id]||{},n=name(id),ph=m.photo&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(m.photo)?m.photo:'';const c=AVC[[...String(id)].reduce((a,ch)=>a+ch.charCodeAt(0),0)%AVC.length];const ini=n.split(/\s+/).filter(Boolean).map(w=>w[0]).join('').slice(0,2).toUpperCase()||'?';
+ return ph?`<img class="av" src="${ph}" alt="" style="width:${sz}px;height:${sz}px">`:`<span class="av" aria-hidden="true" style="width:${sz}px;height:${sz}px;background:${c};font-size:${Math.max(9,Math.round(sz*.4))}px">${esc(ini)}</span>`}
+function memberSecret(over){const m=S.members[S.me]||{};return{name:m.name||'',photo:m.photo||'',phone:m.phone||'',gemail:m.gemail||'',company:m.company||'',...over}}
+async function saveMember(over){const m=S.members[S.me]||{};await putS('members/'+S.me,{joined:m.joined||Date.now(),active:m.active!==false},memberSecret(over))}
+function shrinkPhoto(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(im.width,im.height),c=document.createElement('canvas');c.width=c.height=192;c.getContext('2d').drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,192,192);res(c.toDataURL('image/jpeg',.82))};im.onerror=rej;im.src=fr.result};fr.onerror=rej;fr.readAsDataURL(file)})}
+/* ---------- people & about ---------- */
+function renderPeople(){const c=$('#pplMain');if(!c)return;const c0=S.cfg,ids=Object.keys(S.members).filter(id=>S.roster[id]?.ok&&!isInactive(id)),ym=nextYm();
+ if(!approved()){c.innerHTML='<p class="mut">The member list opens once an admin approves you.</p>';return}
+ const sorted=ids.sort((a,b)=>(S.roster[b]?.admin?1:0)-(S.roster[a]?.admin?1:0)||name(a).localeCompare(name(b)));
+ c.innerHTML=`<div class="card about"><div class="ab1"><img src="${esc(c0.logo&&/^data:image\/(png|jpeg|webp);base64,/.test(c0.logo)?c0.logo:'logo-256.png')}" alt="" width="64" height="64"><div><h3 style="margin:0">${esc(c0.name)}</h3><span class="mut">${esc(c0.tagline||'')}</span></div></div>
+ ${c0.about?`<p style="white-space:pre-wrap">${esc(c0.about)}</p>`:mgr()?'<p class="mut">Add a few lines about the group under Settings → Group.</p>':''}
+ <dl class="abdl"><div><dt>Meets</dt><dd>${esc(ruleText())}, ${esc(fmtT(meetingFor(ym)))}</dd></div><div><dt>Next meeting</dt><dd>${esc(fmtD(meetingFor(ym)))}${venueFor(ym)?' · '+esc(venueFor(ym)):''}</dd></div><div><dt>Members</dt><dd>${ids.length}</dd></div>${c0.founded?`<div><dt>Since</dt><dd>${esc(c0.founded)}</dd></div>`:''}<div><dt>Contribution</dt><dd>${money(c0.quarterly)} ${perWord()}</dd></div></dl></div>
+ <h3 class="mh">Members</h3><div class="ppl">${sorted.map(id=>{const m=S.members[id]||{},ph=String(m.phone||'').trim(),em=String(m.gemail||'').trim();return`<div class="pcard">${avi(id,56)}<div class="pc"><b>${esc(name(id))}</b><span class="prole">${esc(S.roster[id]?.admin?'Superadmin':isFacId(id)?'Admin (Facilitator)':roleLabel(id))}</span>${m.company?`<span>${esc(m.company)}</span>`:''}
+ ${ph?`<a href="tel:${esc(ph.replace(/[^\d+]/g,''))}">${esc(ph)}</a>`:''}${em?`<a href="mailto:${esc(em)}">${esc(em)}</a>`:''}${!ph&&!em?'<span class="mut">Contact not shared yet</span>':''}</div></div>`}).join('')}</div>
+ <p class="mut" style="font-size:13px">Each member chooses what to show here under Settings → My profile.</p>`}
+/* ---------- attendance grid ---------- */
+const AMODE=[['present','Present','✓'],['late','Late','L'],['excused','Excused','E'],['absent','Missed','✗']];const ASYM={present:'✓',late:'L',excused:'E',absent:'✗','':''};
+function attMonths(){const n=nextYm(),out=[];for(let i=5;i>=0;i--)out.push(addMonth(n,-i));return out}
+function attVal(ym,id){const d=S.attD?.[ym];return d&&(id in d)?d[id]:(attFor(ym)[id]||'')}
+async function saveAtt(ym,att){const at=Date.now();if(S.admin){const m0=S.meetings[ym]||{};const{_raw,locked,date,pub,rel,fk,...sec}=m0;await putS(`meetings/${ym}`,{date:date??null,...(pub?{pub}:{}),...(rel?{rel}:{}),...(fk?{fk}:{})},{...sec,att,attAt:at})}else await putS(`att/${S.me}/m/${ym}`,{at},{venue:venueFor(ym),att,at})}
+function renderAtt(){const ids=active(),ed=can('att_edit'),ms=attMonths(),mode=S.attMode||'present',dirty=S.attD&&Object.keys(S.attD).length;
+ $('#attMain').innerHTML=`${ed?`<p class="mut" style="font-size:14px;margin:0 0 6px">Choose a mark, then tick the boxes. Tick again to clear.</p><div class="seg" id="attMode">${AMODE.map(([k,l,s])=>`<button type="button" data-am="${k}" class="${mode===k?'on':''}"><span class="am a-${k}">${s}</span>${l}</button>`).join('')}</div>`:'<p class="mut" style="font-size:14px">Marked by the scribe or an admin.</p>'}
+ <div class="scroll"><table class="atg"><thead><tr><th>Member</th>${ms.map(m=>`<th>${esc(ymLabel(m).slice(0,3))}<span>${esc(String(meetingFor(m).getDate()))}</span></th>`).join('')}</tr></thead><tbody>${ids.map(id=>`<tr><th><span class="nm">${avi(id,24)}${esc(name(id))}</span></th>${ms.map(m=>{const v=attVal(m,id);return`<td><button type="button" class="ab a-${v||'none'}" data-ac="${esc(id)}" data-ym="${m}" aria-label="${esc(name(id))}, ${esc(ymLabel(m))}: ${v?AMODE.find(x=>x[0]===v)[1]:'not marked'}" ${ed?'':'disabled'}>${ASYM[v]}</button></td>`}).join('')}</tr>`).join('')}
+ <tr class="tot"><th>Present</th>${ms.map(m=>`<td>${ids.filter(id=>['present','late'].includes(attVal(m,id))).length}</td>`).join('')}</tr></tbody></table></div>
+ <p class="mut" style="font-size:13px">✓ present · L late · E excused · ✗ missed. Fees and dues update from these marks: see Fund → Dues.</p>
+ ${ed?`<div class="row" style="margin-top:10px"><button id="attSave" ${dirty?'':'disabled'}>Save attendance</button>${dirty?'<button class="ghost" id="attUndo">Discard changes</button>':''}<span class="mut" id="attMsg">${esc(S.attMsg||'')}</span></div>`:''}`}
+$('#attMain').addEventListener('click',async e=>{const am=e.target.closest('[data-am]')?.dataset.am;if(am){S.attMode=am;renderAtt();return}
+ if(!can('att_edit'))return;const b=e.target.closest('[data-ac]');
+ if(b){const ym=b.dataset.ym,id=b.dataset.ac,mode=S.attMode||'present';S.attD=S.attD||{};const cur=attVal(ym,id);S.attD[ym]={...(S.attD[ym]||{}),[id]:cur===mode?'':mode};S.attMsg=' Unsaved';renderAtt();return}
+ if(e.target.id==='attUndo'){if(!await ask('Discard attendance changes?','The marks you ticked since the last save are cleared.','Discard',true))return;S.attD=null;S.attMsg='';renderAtt();return}
+ if(e.target.id==='attSave'&&S.attD){e.target.disabled=true;try{for(const[ym,ch] of Object.entries(S.attD)){const att={...attFor(ym)};for(const[id,v] of Object.entries(ch)){if(v)att[id]=v;else delete att[id]}await saveAtt(ym,att)}S.attD=null;S.attMsg=' Saved.'}catch(x){S.attMsg=' Could not save.'}renderAtt()}});
+/* ---------- dues ---------- */
+function quarterYms(q){const H=q.includes('-H'),[y,n]=q.split(H?'-H':'-Q').map(Number),k=H?6:3;return Array.from({length:k},(_,i)=>`${y}-${String((n-1)*k+i+1).padStart(2,'0')}`)}
+const MSH=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function pLabel(p){if(!p)return'';const yms=quarterYms(p),a=+yms[0].slice(5)-1,b=+yms[yms.length-1].slice(5)-1;return`${MSH[a]}–${MSH[b]} ${p.slice(0,4)}`}
+const perWord=()=>(S.cfg.period||'half')==='half'?'every 6 months':'a quarter';
+function duesFor(q){const ids=active(),L=ledgerAll(),now=Date.now(),yms=quarterYms(q).filter(ym=>meetingFor(ym).getTime()<=now||Object.keys(attFor(ym)).length);
+ const fm=+S.cfg.feeMeet||0,fl=+S.cfg.fineLate||0,fx=+S.cfg.fineMiss||0,fc=+S.cfg.fineLateCi||0;
+ return ids.map(id=>{let fees=0,fines=0;for(const ym of yms){const att=attFor(ym),a=att[id];const pres=Object.values(att).filter(v=>v==='present'||v==='late').length;
+  if(a==='present'||a==='late'){fees+=fm;if(S.cfg.splitVenue){const vp=venuePlan(ym);if(vp&&vp.status!=='Cancelled'&&+vp.cost&&pres)fees+=(+vp.cost)/pres}}
+  if(a==='late')fines+=fl;if(a==='absent')fines+=fx;if(S.ci[id]?.[ym]?.late)fines+=fc}
+  const contrib=+S.cfg.quarterly||0,paid=L.filter(l=>l.kind==='contribution'&&l.uid===id&&(l.date?quarter(l.date):l.q)===q).reduce((s,l)=>s+ +l.amount,0);
+  return{id,contrib,fees:Math.round(fees),fines,paid,bal:Math.round(contrib+fees+fines-paid)}})}
+function myDue(q){return(duesFor(q).find(d=>d.id===S.me)||{bal:0}).bal}
+
+/* ---------- group events ---------- */
+const ETYPES=['Outing','Social','Family event','Workshop','Other'];
+function eventRecs(){const g={};for(const[u,es]of Object.entries(S.sev||{}))if(trusted(u,'event_edit'))for(const[id,e]of Object.entries(es)){if(!e?.title)continue;const k=e.eid||id;(g[k]=g[k]||[]).push({...e,author:u,id})}return Object.entries(g).map(([eid,v])=>{v.sort((a,b)=>(a.at||0)-(b.at||0));return{...v[v.length-1],eid,revs:v.length}})}
+function evStart(e){return new Date(`${e.date}T${e.start||'10:00'}`)}
+function evEnd(e){return new Date(`${e.date}T${e.end||e.start||'12:00'}`)}
+function gcalLink(title,s,en,loc,det){let tz='';try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone}catch(x){}return'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(title)+'&dates='+gcal(s)+'/'+gcal(en)+(tz?'&ctz='+encodeURIComponent(tz):'')+(det?'&details='+encodeURIComponent(det):'')+(loc?'&location='+encodeURIComponent(loc):'')}
+function calItems(from,to){const out=[];let ym=`${from.getFullYear()}-${String(from.getMonth()+1).padStart(2,'0')}`;const endYm=`${to.getFullYear()}-${String(to.getMonth()+1).padStart(2,'0')}`;
+ for(let g=0;g<40&&ym<=endYm;g++,ym=addMonth(ym,1)){const s=meetingFor(ym),v=venuePlan(ym),ag=agendaFor(ym),mins=ag.reduce((a,r)=>a+(+r.m||0),0)||180;if(s>=from&&s<to)out.push({kind:'meet',ym,s,e:new Date(s.getTime()+mins*60e3),title:`${S.cfg.name} – ${ymLabel(ym)} meeting`,place:v?.venue||'',cancelled:v?.status==='Cancelled'})}
+ for(const e of eventRecs()){const s=evStart(e);if(s>=from&&s<to)out.push({kind:'ev',ev:e,s,e:evEnd(e),title:e.title,place:e.place||'',cancelled:!!e.cancelled})}
+ return out.sort((a,b)=>a.s-b.s)}
+const dkey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const sod=d=>{const x=new Date(d);x.setHours(0,0,0,0);return x};
+function itemHTML(it,ed){return`<div class="evr${it.cancelled?' cx':''}"><div class="evd"><b>${esc(String(it.s.getDate()))}</b><span>${esc(MSH[it.s.getMonth()])}</span></div><div class="evb"><span class="evt ${it.kind==='meet'?'t-m':'t-e'}">${it.kind==='meet'?'Monthly meeting':esc(it.ev.type||'Event')}</span>${it.cancelled?'<span class="evt t-x">Cancelled</span>':''}<b>${esc(it.title)}</b><span>${esc(WDAYS[it.s.getDay()])}, ${esc(fmtT(it.s))}–${esc(fmtT(it.e))}${it.place?' · '+esc(it.place):''}</span>${it.kind==='ev'&&it.ev.details?`<span>${esc(it.ev.details)}</span>`:''}${it.kind==='ev'?`<span class="mut" style="font-size:12px">Added by ${esc(whoN(it.ev.author))}${it.ev.revs>1?' · edited':''}</span>`:''}
+ <div class="acts" style="margin-top:6px">${it.cancelled?'':`<a class="btn ghost sm" style="display:inline-flex;align-items:center;text-decoration:none" target="_blank" rel="noopener" href="${esc(gcalLink(it.title,it.s,it.e,it.place,it.kind==='ev'?it.ev.details:''))}">Add to my calendar</a>`}${ed&&it.kind==='ev'?`<button class="ghost sm" data-eved="${esc(it.ev.eid)}">Edit</button>${it.cancelled?'':`<button class="ghost sm" data-evx="${esc(it.ev.eid)}">Cancel event</button>`}`:''}</div></div></div>`}
+function renderEvents(){const c=$('#evMain');if(!c)return;if(!approved()){c.innerHTML='<p class="mut">Events open once an admin approves you.</p>';return}
+ const ed=can('event_edit'),V=S.calV||'month',A=sod(S.calD||new Date()),cs=calStat(),today=dkey(new Date());
+ let from,to,label,body='';
+ if(V==='month'){from=new Date(A.getFullYear(),A.getMonth(),1);to=new Date(A.getFullYear(),A.getMonth()+1,1);label=`${['January','February','March','April','May','June','July','August','September','October','November','December'][A.getMonth()]} ${A.getFullYear()}`;
+  const its=calItems(from,to),by={};its.forEach(i=>(by[dkey(i.s)]=by[dkey(i.s)]||[]).push(i));const lead=(from.getDay()+6)%7,days=new Date(A.getFullYear(),A.getMonth()+1,0).getDate();
+  let cells='';for(let i=0;i<lead;i++)cells+='<div class="cm e"></div>';for(let d=1;d<=days;d++){const dt=new Date(A.getFullYear(),A.getMonth(),d),k=dkey(dt),L=by[k]||[];cells+=`<button type="button" class="cm${k===today?' td':''}${L.length?' has':''}" data-cday="${k}" aria-label="${esc(fmtD(dt))}${L.length?', '+L.length+' item'+(L.length>1?'s':''):''}"><span class="cn">${d}</span>${L.slice(0,2).map(i=>`<span class="cc ${i.kind==='meet'?'t-m':'t-e'}${i.cancelled?' cxc':''}">${esc(i.kind==='meet'?'Meeting':i.title)}</span>`).join('')}${L.length>2?`<span class="cmore">+${L.length-2}</span>`:''}</button>`}
+  body=`<div class="cgrid">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<div class="ch">${d}</div>`).join('')}${cells}</div>`+(its.length?`<h3 class="mh">This month</h3><div class="evl">${its.map(i=>itemHTML(i,ed)).join('')}</div>`:'<p class="mut">Nothing this month.</p>')}
+ else if(V==='week'){from=new Date(A);from.setDate(A.getDate()-((A.getDay()+6)%7));to=new Date(from);to.setDate(from.getDate()+7);const last=new Date(to);last.setDate(to.getDate()-1);label=`${fmtD(from)} – ${fmtD(last)}`;
+  const its=calItems(from,to);body=`<div class="wk">${Array.from({length:7},(_,i)=>{const d=new Date(from);d.setDate(from.getDate()+i);const L=its.filter(x=>dkey(x.s)===dkey(d));return`<div class="wd${dkey(d)===today?' td':''}"><button type="button" class="wdh" data-cday="${dkey(d)}"><b>${esc(WDAYS[d.getDay()].slice(0,3))}</b> ${d.getDate()} ${esc(MSH[d.getMonth()])}</button>${L.length?L.map(i=>itemHTML(i,ed)).join(''):'<span class="mut" style="font-size:13px">Nothing planned</span>'}</div>`}).join('')}</div>`}
+ else if(V==='day'){from=A;to=new Date(A);to.setDate(A.getDate()+1);label=fmtD(A)+(dkey(A)===today?' · today':'');const its=calItems(from,to);
+  body=its.length?`<div class="evl">${its.map(i=>itemHTML(i,ed)).join('')}</div>`:'<p class="mut">Nothing on this day.</p>';if(ed)body+=`<button class="ghost sm" id="evOnDay" data-d="${dkey(A)}" style="margin-top:10px">+ Add an event on this day</button>`}
+ else{from=sod(new Date());to=new Date(from);to.setFullYear(from.getFullYear()+1);label='Everything coming up';const its=calItems(from,to);body=its.length?`<div class="evl">${its.map(i=>itemHTML(i,ed)).join('')}</div>`:'<p class="mut">Nothing planned.</p>'}
+ c.innerHTML=`<p class="mut" style="font-size:14px;margin:0 0 10px">${S.cfg.calOn?`Every member gets these as invites in their own calendar${cs?.at?` · last synced ${esc(fmtD(new Date(cs.at)))} ${esc(fmtT(new Date(cs.at)))}`:' once the calendar sync runs'}.`:'Use "Add to my calendar" on any item. Admins can switch on automatic invites under Settings → Group.'}</p>
+ <div class="seg calv">${[['month','Month'],['week','Week'],['day','Day'],['list','All']].map(([k,l])=>`<button type="button" data-cv="${k}" class="${V===k?'on':''}">${l}</button>`).join('')}</div>
+ ${V!=='list'?`<div class="calnav"><button class="ghost sm" data-cnav="-1" aria-label="Previous">‹</button><b>${esc(label)}</b><button class="ghost sm" data-cnav="1" aria-label="Next">›</button><button class="ghost sm" data-cnav="0">Today</button></div>`:`<div class="calnav"><b>${esc(label)}</b></div>`}${body}`;
+ const f=$('#evForm');f.style.display=ed?'':'none';if(!ed)return;const E=S.evEdit?eventRecs().find(x=>x.eid===S.evEdit):null;if(f.dataset.m===(S.evEdit||'new'))return;f.dataset.m=S.evEdit||'new';
+ f.innerHTML=`<h3>${E?'Edit event':'Add a group event'}</h3><label for="eT">What</label><input id="eT" value="${esc(E?.title||'')}" placeholder="Family picnic at Mulshi">
+ <label for="eTy">Type</label><select id="eTy">${ETYPES.map(t=>`<option ${E?.type===t?'selected':''}>${t}</option>`).join('')}</select>
+ <div class="row"><div style="flex:1 1 150px"><label for="eD">Date</label><input id="eD" type="date" value="${esc(E?.date||'')}"></div><div style="flex:1 1 100px"><label for="eS">Starts</label><input id="eS" type="time" value="${esc(E?.start||'10:00')}"></div><div style="flex:1 1 100px"><label for="eE">Ends</label><input id="eE" type="time" value="${esc(E?.end||'13:00')}"></div></div>
+ <label for="eP">Where</label><input id="eP" value="${esc(E?.place||'')}" placeholder="Place and address"><label for="eDt">Details</label><textarea id="eDt" style="min-height:70px" placeholder="Families welcome, carpool from FC Road at 8">${esc(E?.details||'')}</textarea>
+ <div class="row" style="margin-top:10px"><button id="eSave">${E?'Save changes':'Add event'}</button>${E?'<button class="ghost" id="eCancelEd">Cancel</button>':''}<span class="mut" id="eMsg"></span></div><p class="mut" style="font-size:13px">${S.cfg.calOn?'Every member gets an invite in their calendar.':'Members can add it to their calendar from this page.'}</p>`}
+$('#evMain').addEventListener('click',async e=>{const cv=e.target.closest('[data-cv]')?.dataset.cv;if(cv){S.calV=cv;renderEvents();return}
+ const nv=e.target.closest('[data-cnav]')?.dataset.cnav;if(nv!=null){const V=S.calV||'month',d=sod(S.calD||new Date());if(nv==='0')S.calD=new Date();else if(V==='month')S.calD=new Date(d.getFullYear(),d.getMonth()+(+nv),1);else{d.setDate(d.getDate()+(V==='week'?7:1)*(+nv));S.calD=d}renderEvents();return}
+ const cd=e.target.closest('[data-cday]')?.dataset.cday;if(cd){S.calD=new Date(cd+'T00:00');S.calV='day';renderEvents();return}
+ if(e.target.id==='evOnDay'&&can('event_edit')){S.evEdit=null;$('#evForm').dataset.m='';renderEvents();$('#eD').value=e.target.dataset.d;$('#eT').focus();return}
+ const ed=e.target.dataset.eved,x=e.target.dataset.evx;if(!can('event_edit'))return;
+ if(ed){S.evEdit=ed;$('#evForm').dataset.m='';renderEvents();$('#evForm').scrollIntoView({block:'nearest'});return}
+ if(x){const cur=eventRecs().find(v=>v.eid===x);if(!cur||!await ask(`Cancel "${cur.title}"?`,`Everyone sees it as cancelled${S.cfg.calOn?' and the calendar invite is cancelled':''}.`,'Cancel event',true))return;if(!cur)return;const{author,id,revs,...k}=cur;try{await putS(`att/${S.me}/ev/${uid()}`,{at:Date.now()},{...k,eid:x,cancelled:true,at:Date.now()});toast('Event cancelled','ok')}catch(err){toast('Could not cancel: not allowed for your role.','err')}}});
+$('#evForm').addEventListener('click',async e=>{if(e.target.id==='eCancelEd'){S.evEdit=null;$('#evForm').dataset.m='';renderEvents();return}
+ if(e.target.id!=='eSave'||!can('event_edit'))return;clearErrs($('#evForm'));const t=$('#eT').value.trim(),d=$('#eD').value;if(!t)return fieldErr('#eT','Say what the event is.');if(!d)return fieldErr('#eD','Pick the date.');if(!S.evEdit&&d<today())return fieldErr('#eD','The date has already passed.');if($('#eE').value&&$('#eS').value&&$('#eE').value<=$('#eS').value)return fieldErr('#eE','The end time must be after the start.');
+ const x={eid:S.evEdit||uid(),title:t,type:$('#eTy').value,date:d,start:$('#eS').value||'10:00',end:$('#eE').value||'',place:$('#eP').value.trim(),details:$('#eDt').value.trim(),at:Date.now()};
+ e.target.disabled=true;try{await putS(`att/${S.me}/ev/${uid()}`,{at:x.at},x);const was=!!S.evEdit;S.evEdit=null;$('#evForm').dataset.m='';renderEvents();toast(was?'Event updated':'Event added','ok')}catch(err){$('#eMsg').textContent=' Not allowed for your role.';e.target.disabled=false}});
+
+/* ---------- toasts: every save, send and failure shows a confirmation ---------- */
+function toast(t,type){t=String(t||'').trim();if(!t)return;const now=Date.now();if(toast.l===t&&now-toast.at<1500)return;toast.l=t;toast.at=now;
+ type=type||(/could not|couldn't|not allowed|failed|wrong|not right|isn't|not a |needs? |enter |add your|add what|too short|don't match|missing/i.test(t)?'err':/saved|added|sent|copied|approved|done|updated|removed|deleted|voided|connected|queued|submitted|cancelled|invited|left/i.test(t)?'ok':'info');
+ let box=$('#toasts');if(!box){box=document.createElement('div');box.id='toasts';box.setAttribute('role','status');box.setAttribute('aria-live','polite');document.body.appendChild(box)}
+ const el=document.createElement('div');el.className='toast t-'+type;el.innerHTML=`<span class="ti">${type==='ok'?'✓':type==='err'?'!':'i'}</span><span>${esc(t)}</span>`;box.appendChild(el);
+ setTimeout(()=>{el.classList.add('out');setTimeout(()=>el.remove(),300)},type==='err'?5000:2800)}
+const toastSeen={};
+new MutationObserver(ms=>{for(const m of ms){let n=m.target.nodeType===3?m.target.parentElement:m.target;const el=n?.closest?.('[id$="Msg"]');if(!el||el.id==='pAutoMsg'&&false)continue;const t=el.textContent.trim();if(t&&toastSeen[el.id]!==t&&!/^(working|saving|deleting|reading|sending)/i.test(t)){toastSeen[el.id]=t;toast(t)}else if(!t)toastSeen[el.id]=''}}).observe(document.body,{subtree:true,childList:true,characterData:true});
+/* ---------- invites ---------- */
+function inviteText(nm,em){const link=S.cfg.appUrl||'https://claude.ai/artifact/JwAsWus8VocfMhHQujwkUN';const first=(nm||'').split(' ')[0]||'there';
+ return{subject:`You're invited to ${S.cfg.name} on our check-in app`,body:`Hi ${first},\n\nYou're invited to join ${S.cfg.name}${S.cfg.tagline?' ('+S.cfg.tagline+')':''} on our private check-in app.\n\n1. Open this link: ${link}\n   It is the only link and it never changes, so bookmark it (or add it to your home screen).\n2. Sign in to Claude with this email address: ${em}. It's free.\n   Use this same Claude account on your phone AND your laptop. If you ever see "you can't view this page", you are signed in with a different account: tap your profile in Claude, sign out, and sign in again as ${em}.\n3. Enter the group passphrase. ${name(S.me).split(' ')[0]} will send it to you separately.\n4. Add your name and tap "Request to join". An admin approves you. You join once; after that the same link opens the app on every device.\n\nOnce you're in, add your photo and connect your Google Sheet under Settings, and you'll get the monthly meeting invites in your calendar.\n\nSee you at the next meeting,\n${name(S.me)}`}}
+function inviteHTML(){if(!mgr())return'';const L=Object.entries(S.invites||{}).sort((a,b)=>(b[1].at||0)-(a[1].at||0));
+ return`<div class="card" id="invCard"><h3 style="margin-top:0">Invite someone <span class="vis v-adm">Admins only</span></h3>
+ <div class="row"><div style="flex:1 1 160px"><label for="iNm">Name</label><input id="iNm" placeholder="Amey Kulkarni"></div><div style="flex:1 1 200px"><label for="iEm">Email</label><input id="iEm" type="email" placeholder="amey@company.com"></div></div>
+ <div class="acts" style="margin-top:10px"><button id="iGo">Send invite now</button>${S.owner?'<button class="ghost" id="iQ">Let Claude email it (within the hour)</button>':''}<span class="mut" id="iMsg"></span></div>

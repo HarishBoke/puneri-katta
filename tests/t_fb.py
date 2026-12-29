@@ -1,0 +1,165 @@
+# End to end: the Firebase build (real app + Firebase layer) on a fake Firestore
+# that enforces the same rules as firestore.rules. Several people, one browser.
+import asyncio, json, subprocess, time, sys, os
+from playwright.async_api import async_playwright
+U = 'http://127.0.0.1:8766/'
+P = 'test-katta-passphrase-01'   # test-only passphrase; the real one never goes in the repo
+EXPORT = '/tmp/fixture-export.json'   # built by the test itself (phase 0)
+res = []
+def ok(n, c): res.append(('PASS' if c else 'FAIL', n)); print(('PASS ' if c else 'FAIL ') + n, flush=True)
+
+async def main():
+  srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8766'], cwd=os.environ.get('FBTEST_DIR','/tmp/fbtest'), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+  time.sleep(0.8)
+  try:
+    async with async_playwright() as p:
+      b = await p.chromium.launch(); errs = []
+      ctx = await b.new_context(viewport={'width': 390, 'height': 900})
+      async def person(email, uid, name):
+        pg = await ctx.new_page()
+        pg.on('pageerror', lambda e: errs.append(email + ': ' + str(e)))
+        await pg.route('**/fonts.googleapis.com/**', lambda r: r.abort())
+        await pg.add_init_script("addEventListener('DOMContentLoaded',()=>{new MutationObserver(()=>{if(!window.__autoYes)return;const b=document.querySelector('.mdl [data-m=\"1\"]');if(b&&!b.dataset.ac){b.dataset.ac=1;setTimeout(()=>b.click(),40)}}).observe(document.body,{childList:true,subtree:true})})")
+        await pg.add_init_script(f"window.__fakeUser={json.dumps({'email': email, 'uid': uid, 'name': name})}")
+        return pg
+      async def google(pg):
+        await pg.wait_for_selector('#fbGoogle', timeout=8000); await pg.click('#fbGoogle'); await pg.wait_for_timeout(1200)
+      async def unlock(pg):
+        for _ in range(4):
+          try: await pg.wait_for_selector('#up', timeout=5000); break
+          except Exception: await pg.reload(); await pg.wait_for_timeout(1500)
+        if not await pg.is_visible('#up'): return   # already unlocked (remembered on this test browser)
+        await pg.fill('#up', P); await pg.uncheck('#upRem'); await pg.click('#upGo'); await pg.wait_for_timeout(1500)
+      async def group_tab(pg):
+        await pg.goto(U + '#guide'); await pg.goto(U + '#setup'); await pg.wait_for_timeout(1300)
+        if await pg.is_visible('#sTabs'): await pg.click('#sTabs [data-st="grp"]'); await pg.wait_for_timeout(300)
+
+      # 0. build a realistic "old app" group to export (no real data in the repo)
+      H0 = await person('harish.ivision@gmail.com', 'oldH', 'Harish Boke'); await H0.goto(U); await google(H0)
+      await H0.wait_for_selector('#np1', timeout=8000); await H0.fill('#np1', P); await H0.fill('#np2', P); await H0.click('#npSave'); await H0.wait_for_timeout(1500)
+      await H0.evaluate('window.__autoYes=true')
+      await H0.goto(U + '#setup'); await H0.wait_for_timeout(1000); await H0.fill('#pName', 'Harish Boke'); await H0.click('#joinBtn'); await H0.wait_for_timeout(600)
+      await group_tab(H0); await H0.click('[data-approve="oldH"]'); await H0.wait_for_timeout(1000)
+      for em, uid, nm, role in [('amol@example.com', 'oldA', 'Amol Ghemud', 'admin'), ('amey@example.com', 'oldY', 'Amey Chandak', 'finance')]:
+        await group_tab(H0); await H0.fill('#iNm', nm); await H0.fill('#iEm', em); await H0.click('#iGo'); await H0.wait_for_timeout(700)
+        M = await person(em, uid, nm); await M.goto(U); await google(M); await M.evaluate('window.__autoYes=true'); await unlock(M)
+        await M.goto(U + '#setup'); await M.wait_for_timeout(1000); await M.fill('#pName', nm); await M.click('#joinBtn'); await M.wait_for_timeout(700); await M.close()
+        await group_tab(H0); await H0.wait_for_selector(f'[data-approve="{uid}"]', timeout=8000); await H0.click(f'[data-approve="{uid}"]'); await H0.wait_for_timeout(1200)
+        await group_tab(H0); await H0.select_option(f'[data-role="{uid}"]', role); await H0.wait_for_timeout(1000)
+      await H0.goto(U + '#checkin'); await H0.wait_for_timeout(1200); await H0.fill('[data-k=business][data-pf=t]', 'Private draft line'); await H0.wait_for_timeout(2500)
+      st = await H0.evaluate('window.__fs.store')
+      fx = {'app': 'puneri-katta-export', 'idmap': {'harish.ivision@gmail.com': 'oldH', 'amol@example.com': 'oldA', 'amey@example.com': 'oldY'}, 'names': {},
+            'docs': {k: v for k, v in st.items() if k.split('/')[0] not in ('allow', 'idmap', 'profiles')}}
+      json.dump(fx, open(EXPORT, 'w'))
+      ok('fixture: old group built (3 members, roles, private draft)', 'roster/oldY' in st and st['roster/oldA'].get('role') == 'admin' and any(k.startswith('data/users/oldH/') for k in st))
+      await H0.evaluate("Object.keys(localStorage).forEach(k=>localStorage.removeItem(k));sessionStorage.clear()"); await H0.close()
+
+      # 1. sign-in gate
+      H = await person('harish.ivision@gmail.com', 'gH', 'Harish Boke')
+      await H.goto(U)
+      await H.wait_for_selector('#fbGate', timeout=8000)
+      ok('gate: signed-out visitor sees sign-in, not the app', await H.is_visible('#fbGoogle') and await H.is_visible('#fbLink'))
+      await H.fill('#fbEmail', 'not-an-email'); await H.click('#fbLink'); await H.wait_for_timeout(200)
+      ok('gate: bad email is caught', 'valid email' in await H.inner_text('#fbMsg'))
+      await H.fill('#fbEmail', 'harish.ivision@gmail.com'); await H.click('#fbLink'); await H.wait_for_timeout(300)
+      ok('gate: email sign-in link is sent', 'Link sent' in await H.inner_text('#fbMsg') and await H.evaluate("window.__auth.links.length")==1)
+      await H.reload(); await google(H)
+      ok('owner: gate closes after Google sign-in', not await H.is_visible('#fbGate'))
+
+      # 2. first run: import the old app's export from the setup screen
+      await H.wait_for_selector('[data-fbimp]', timeout=8000)
+      ok('owner: setup screen offers import from old app', 'Moving from the old claude.ai app' in await H.inner_text('#lock'))
+      await H.set_input_files('#lock [data-fbimp]', EXPORT); await H.wait_for_selector('.mdl [data-m="1"]', timeout=5000); await H.click('.mdl [data-m="1"]'); await H.wait_for_timeout(6000)
+      d = await H.evaluate("window.__fs.store")
+      ok('import: settings, roles, members, meetings copied', 'config/tg' in d and 'roster/oldA' in d and 'members/oldY' in d and sum(1 for k in d if k.startswith('meetings/')) == 12)
+      ok('import: existing members on the invite list + id map', 'allow/amol@example.com' in d and d.get('idmap/amol@example.com', {}).get('id') == 'oldA' and d.get('idmap/harish.ivision@gmail.com', {}).get('id') == 'oldH')
+      ok('import: your private drafts/keys copied under your old id', any(k.startswith('data/users/oldH/') for k in d))
+      await H.wait_for_timeout(1500)
+      # 3. unlock imported group with the existing passphrase
+      await unlock(H)
+      await H.evaluate('window.__autoYes=true')
+      ok('owner: existing passphrase opens the imported group', not await H.is_visible('#up'))
+      await group_tab(H)
+      t = await H.inner_text('#grpCol')
+      ok('owner: is superadmin on their old id', 'profiles/oldH' in await H.evaluate('window.__fs.store') and 'profiles/gH' not in await H.evaluate('window.__fs.store') and 'Superadmin' in t)
+      ok('owner: Amol and Amey carried over with roles', 'Amol' in t and 'Amey' in t and await H.input_value('[data-role="oldA"]') == 'admin' and await H.input_value('[data-role="oldY"]') == 'finance')
+      ok('owner: Gemini review off by default', not await H.is_checked('#c-ai'))
+
+      # 4. invite a new member
+      await H.fill('#iNm', 'Darshan'); await H.fill('#iEm', 'darshan@example.com'); await H.click('#iGo'); await H.wait_for_timeout(800)
+      d = await H.evaluate("window.__fs.store")
+      ok('invite: email added to the invite list', 'allow/darshan@example.com' in d)
+      tx = await H.input_value('#iOut textarea')
+      ok('invite: text has the new link and sign-in steps, no Claude account', U in tx and 'Continue with Google' in tx and 'claude.ai' not in tx.lower())
+
+      # 5. someone not invited
+      X = await person('eve@gmail.com', 'gX', 'Eve'); await X.goto(U); await google(X)
+      ok('not invited: told so, app stays hidden', await X.is_visible('#fbGate') and "isn't on the group's invite list" in await X.inner_text('#fbGate'))
+      ok('not invited: read nothing from the group', 'Ghemud' not in await X.inner_text('body') and 'Amey' not in await X.inner_text('body'))
+      try:
+        await X.evaluate("window.__fs && (async()=>{})()")
+      except Exception: pass
+
+      # 6. new member joins, is approved, checks in
+      D = await person('darshan@example.com', 'gD', 'Darshan Shah'); await D.goto(U); await google(D)
+      ok('new member: invited email gets in', not await D.is_visible('#fbGate'))
+      await D.evaluate('window.__autoYes=true'); await unlock(D)
+      await D.goto(U + '#setup'); await D.wait_for_timeout(1200)
+      await D.wait_for_selector('#pName', timeout=8000)
+      ok('new member: sees signed-in email', 'darshan@example.com' in await D.inner_text('#profCard'))
+      await D.fill('#pName', 'Darshan Shah'); await D.click('#joinBtn'); await D.wait_for_timeout(900)
+      ok('new member: join request saved (the claude.ai failure)', (await D.inner_text('#pMsg')).strip() == '' and 'members/gD' in await D.evaluate("window.__fs.store"))
+      ok('new member: email saved for admins automatically', (await D.evaluate("window.__fs.store['contacts/gD']||{}")).get('email') == 'darshan@example.com')
+      await group_tab(H); await H.wait_for_selector('[data-approve="gD"]', timeout=8000); await H.click('[data-approve="gD"]'); await H.wait_for_timeout(1200)
+      ok('owner: approves new member', (await H.evaluate("window.__fs.store['roster/gD']||{}")).get('ok') is True)
+      await D.goto(U + '#guide'); await D.goto(U + '#checkin'); await D.wait_for_timeout(1500)
+      await D.fill('[data-k=business][data-pf=t]', 'Revenue 2.4Cr, up 12%')
+      await D.click('[data-st=issue]'); await D.fill('#i-title', 'Hiring'); await D.select_option('#i-sev', '3'); await D.fill('#i-ask', 'Need a CTO')
+      await D.click('[data-st=review]'); await D.wait_for_timeout(300)
+      ok('member: no in-app AI while off; Copy-for-Claude offered', await D.locator('#aiCopy').count() == 1)
+      await D.click('#subBtn'); await D.wait_for_timeout(1500)
+      ok('member: check-in submitted and sealed', 'sealed' in (await D.text_content('#subMsg')).lower())
+      dd = await D.evaluate("window.__fs.store")
+      ok('member: check-in stored under own id, unreadable text', any(k.startswith('checkins/gD/m/') for k in dd) and 'Revenue 2.4Cr' not in json.dumps({k: v for k, v in dd.items() if not k.startswith('data/users/')}))
+      ok('member: no Members & roles / group settings', not await D.locator('#grpCol').is_visible() and await D.locator('[data-role]').count() == 0)
+
+      # 7. rules: a member cannot do admin things, even from the browser console
+      async def forced(pg, js):
+        return await pg.evaluate("(async()=>{try{const db=await claude.use('db');" + js + ";return 'allowed'}catch(e){return e.code||e.message}})()")
+      ok('rules: member cannot change group settings', await forced(D, "await db.doc('config/tg').set({name:'hacked'})") == 'permission-denied')
+      ok('rules: member cannot make themselves admin', await forced(D, "await db.doc('roster/gD').set({ok:true,role:'admin'})") == 'permission-denied')
+      ok('rules: member cannot write as someone else', await forced(D, "await db.doc('checkins/oldA/m/2027-01').set({x:1})") == 'permission-denied')
+      ok('rules: member cannot read others\' private data', await forced(D, "await db.doc('data/users/oldH/settings').get()") == 'permission-denied')
+      ok('rules: member cannot add to invite list', await D.evaluate("window.FB.invite('friend@x.com').then(()=>'allowed',e=>e.code)") == 'permission-denied')
+      ok('rules: member cannot read everyone\'s emails', await forced(D, "await db.collection('contacts').get()") == 'permission-denied')
+
+      # 8. existing member (Amol, admin) signs in with Google, lands on old id, can invite
+      A = await person('amol@example.com', 'gA_new', 'Amol Ghemud'); await A.goto(U); await google(A); await A.evaluate('window.__autoYes=true'); await unlock(A)
+      ok('Amol: lands on his old member id', 'profiles/oldA' in await A.evaluate('window.__fs.store') and 'profiles/gA_new' not in await A.evaluate('window.__fs.store'))
+      await group_tab(A)
+      ok('Amol (admin): sees group settings and roles', await A.is_visible('#grpCol') and await A.locator('[data-role]').count() > 0)
+      ok('Amol (admin): may add to invite list', await A.evaluate("window.FB.invite('neha@x.com','Neha').then(()=>'ok',e=>e.code)") == 'ok')
+      ok('Amol (admin): still cannot write group settings directly', await forced(A, "await db.doc('config/tg').set({name:'x'})") == 'permission-denied')
+
+      print('DENIED darshan before removal:', await D.evaluate('window.__fs.denied'))
+      # 9. remove access removes from the invite list
+      await group_tab(H); await H.wait_for_selector('[data-revoke="gD"]', timeout=8000); await H.click('[data-revoke="gD"]'); await H.wait_for_timeout(1800)
+      ok('owner: remove access also removes from invite list', 'allow/darshan@example.com' not in await H.evaluate("window.__fs.store"))
+
+      # 10. Gemini switch
+      await H.check('#c-ai'); await H.click('#cSave'); await H.wait_for_timeout(1000)
+      ok('owner: Gemini review can be switched on', (await H.evaluate("window.__fs.store['config/tg']")).get('aiOn') is True)
+
+      # 11. sign out
+      await H.goto(U + '#setup'); await H.wait_for_timeout(1000)
+      if await H.is_visible('#sTabs'): await H.click('#sTabs [data-st="me"]'); await H.wait_for_timeout(300)
+      await H.click('#fbOutBtn'); await H.wait_for_timeout(2500)
+      ok('sign out returns to the sign-in screen', await H.is_visible('#fbGoogle'))
+
+      print('DENIED owner:', await H.evaluate('window.__fs.denied')); print('DENIED amol:', await A.evaluate('window.__fs.denied'))
+      print('DENIED (expected only from forced tests):', [x for x in (await D.evaluate("window.__fs.denied"))][:12])
+      print('TOTAL', sum(1 for s, _ in res if s == 'PASS'), '/', len(res)); print('ERRS', errs[:6])
+      await b.close()
+  finally:
+    srv.terminate()
+asyncio.run(main())

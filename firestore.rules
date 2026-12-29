@@ -1,0 +1,75 @@
+rules_version = '2';
+// Puneri Katta – who can read and write what. Enforced by Google's servers.
+// Invite only: nobody reads anything unless their email is on /allow.
+// Group content is also encrypted with the group passphrase before it is saved.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function email() { return request.auth.token.email.lower(); }
+    function isOwner() { return signedIn() && email() == 'harish.ivision@gmail.com'; }
+    function invited() { return isOwner() || (signedIn() && exists(/databases/$(database)/documents/allow/$(email()))); }
+    function idDoc() { return /databases/$(database)/documents/idmap/$(email()); }
+    // A member's app id: their old id if they came from the claude.ai app, otherwise their sign-in id.
+    function myId() { return exists(idDoc()) ? get(idDoc()).data.id : request.auth.uid; }
+    function rosterOf(id) { return get(/databases/$(database)/documents/roster/$(id)).data; }
+    // App admins (Facilitators) appointed by the superadmin in the roster.
+    function isAdmin() {
+      return isOwner() || (invited() && exists(/databases/$(database)/documents/roster/$(myId()))
+        && rosterOf(myId()).get('ok', false) == true
+        && rosterOf(myId()).get('role', '') in ['admin', 'facilitator']);
+    }
+
+    // Invite list: admins add and see it; anyone signed in may check only their own entry.
+    match /allow/{e} {
+      allow get: if signedIn() && (e == email() || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && e == e.lower();
+      allow delete: if isAdmin() && e != 'harish.ivision@gmail.com';
+    }
+    // Old-id map from the import: written by the superadmin only.
+    match /idmap/{e} {
+      allow get: if signedIn() && (e == email() || isOwner());
+      allow list, write: if isOwner();
+    }
+    // Display names, so members see each other's names.
+    match /profiles/{u} {
+      allow read: if invited();
+      allow write: if isOwner() || (invited() && u == myId());
+    }
+
+    // Group-wide documents: every invited member reads; only the superadmin writes.
+    // (Admins change these through their own fac/ area, which the app checks.)
+    match /config/{d}   { allow read: if invited(); allow write: if isOwner(); }
+    match /roster/{u}   { allow read: if invited(); allow write: if isOwner(); }
+    match /meetings/{d} { allow read: if invited(); allow write: if isOwner(); }
+    match /ledger/{d}   { allow read: if invited(); allow write: if isOwner(); }
+
+    // Contact emails: admins see all; each member sees and edits only their own.
+    match /contacts/{u} {
+      allow read: if isAdmin() || (invited() && u == myId());
+      allow write: if isOwner() || (invited() && u == myId());
+    }
+    // Member profile card (name encrypted): all members read, each writes their own.
+    match /members/{u} {
+      allow read: if invited();
+      allow write: if isOwner() || (invited() && u == myId());
+    }
+    // Per-member areas: all members read (content is encrypted / sealed),
+    // each member writes only under their own id; the superadmin can tidy up.
+    match /checkins/{u}/{rest=**} { allow read: if invited(); allow write: if isOwner() || (invited() && u == myId()); }
+    match /xch/{u}/{rest=**}      { allow read: if invited(); allow write: if isOwner() || (invited() && u == myId()); }
+    match /fin/{u}/{rest=**}      { allow read: if invited(); allow write: if isOwner() || (invited() && u == myId()); }
+    match /notes/{u}/{rest=**}    { allow read: if invited(); allow write: if isOwner() || (invited() && u == myId()); }
+    match /att/{u}/{rest=**}      { allow read: if invited(); allow write: if isOwner() || (invited() && u == myId()); }
+    match /fac/{u}/{rest=**}      { allow read: if invited(); allow write: if isOwner() || (invited() && u == myId()); }
+
+    // Private space: only that member, not even the superadmin.
+    match /data/users/{u}/{rest=**} {
+      allow read, write: if invited() && u == myId();
+    }
+
+    // Anything else: closed.
+    match /{path=**} { allow read, write: if false; }
+  }
+}

@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Turn the tested claude.ai app (tg/index.html) into the Firebase build.
+Every patch must match exactly once, or the build stops."""
+import re, shutil, sys
+import os
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, 'app', 'index.html')
+OUT = os.path.join(ROOT, 'public', 'index.html')
+os.makedirs(os.path.dirname(OUT), exist_ok=True)
+import glob
+_parts = sorted(glob.glob(os.path.join(ROOT, 'app', 'parts', 'index.html.*')))
+s = ''.join(open(p, encoding='utf-8').read() for p in _parts) if _parts else open(SRC, encoding='utf-8').read()
+
+IMPBOX = '''<div class="notice" style="margin:0 0 16px;text-align:left"><b>Moving from the old claude.ai app?</b><p class="mut" style="font-size:13px;margin:4px 0 8px">Import its export file instead of setting up again. You then unlock with your existing passphrase.</p><input type="file" data-fbimp="1" accept="application/json,.json" aria-label="Export file from the old app"><span class="mut fbImpMsg" style="display:block;font-size:13px;margin-top:6px"></span></div>'''
+
+def R(old, new, count=1):
+    global s
+    n = s.count(old)
+    if n != count:
+        sys.exit(f'PATCH FAILED ({n} matches, wanted {count}): {old[:90]!r}')
+    s = s.replace(old, new)
+
+# 1. load the Firebase layer before the app
+R('</head>', '<script src="fb.js"></script>\n</head>')
+
+# 2. start-up messages
+R("status('Open this page on claude.ai to use it.')", "status('Loading…')")
+R("status('Sign in to claude.ai to use the check-in board.')", "status('Please sign in.')")
+
+# 3. invite link and text
+R("const link=S.cfg.appUrl||'https://claude.ai/artifact/JwAsWus8VocfMhHQujwkUN';",
+  "const link=location.origin+'/';")
+R("2. Sign in to Claude with this email address: ${em}. It's free.\\n   Use this same Claude account on your phone AND your laptop. If you ever see \"you can't view this page\", you are signed in with a different account: tap your profile in Claude, sign out, and sign in again as ${em}.",
+  "2. Sign in with this email address: ${em}. Tap \"Continue with Google\" if it is a Gmail or Google Workspace address, or ask for a sign-in link by email. No password or app needed.\\n   Use this same email on your phone AND your laptop. If the app says your email is not on the invite list, sign out and use ${em}.")
+R("<p class=\"mut\" style=\"font-size:13px;margin:8px 0 0\">Also add their email under Share on claude.ai so the link opens for them, and send the passphrase separately.",
+  "<p class=\"mut\" style=\"font-size:13px;margin:8px 0 0\">Inviting puts their email on the group's invite list, so only they can sign in with it. Send the passphrase separately.")
+R("Invite-only: share the page with a person, they ask to join here, you approve them.",
+  "Invite-only: invite a person's email (below), they sign in and ask to join here, you approve them.")
+
+# 4. invite = add to the invite list first; no 'Let Claude email it' queue here
+R("const T=inviteText(nm,em),mail=",
+  "try{await window.FB.invite(em,nm)}catch(x){return fieldErr('#iEm','Could not add this email to the invite list: '+(x?.code||x?.message||x))}\n const T=inviteText(nm,em),mail=")
+R("if(queue){try{await put(`data/users/${S.me}/lists/invites/${uid()}`",
+  "if(queue&&!window.FB){try{await put(`data/users/${S.me}/lists/invites/${uid()}`")
+R("${S.owner&&!queue?'<button class=\"ghost sm\" id=\"iQ2\">Let Claude email it</button>':''}", "")
+
+R("""${S.owner?'<button class="ghost" id="iQ">Let Claude email it (within the hour)</button>':''}""", "")
+
+# 5. page link setting is automatic
+R("||/^https:\\/\\/claude\\.ai\\//.test($('#c-url').value.trim())||fieldErr('#c-url','The page link should start with https://claude.ai/'))", "||true)")
+R('placeholder="https://claude.ai/artifact/…"', 'placeholder="https://your-app.web.app"')
+
+# 6. who am I + sign out
+R("Signed in to Claude as <b>${esc(S.myEmail)}</b>. Use this same Claude account on your phone and laptop; the link never changes.</p>",
+  "Signed in as <b>${esc(S.myEmail)}</b>. Use this same email on your phone and laptop; the link never changes. <button class=\"ghost sm\" id=\"fbOutBtn\" style=\"margin-left:6px\">Sign out</button></p>")
+
+# 7. removing access also removes them from the invite list
+R("if(e.target.dataset.revoke){const ru=e.target.dataset.revoke;",
+  "if(e.target.dataset.revoke){const ru=e.target.dataset.revoke;const _rem=S.contacts[ru]?.email;if(_rem)setTimeout(()=>window.FB.uninvite(_rem).catch(()=>{}),0);")
+
+# 8. Sheet sync arrives in the next update of this build
+R("function sheetSetupHTML(){",
+  "function sheetSetupHTML(){return '<p class=\"mut\" style=\"font-size:14px\">Automatic sync with your own Google Sheet comes in the next update of the new app. Everything you save here is kept safely meanwhile.</p>';\nfunction _oldSheetSetupHTML(){")
+s = s.replace("function _oldSheetSetupHTML(){", "}\nfunction _oldSheetSetupHTML(){", 1)  # close the new function
+
+# 9. in-app AI (Gemini) switch, off by default, with an honest privacy note
+R('<label for="c-url">', '''<div style="border-top:1px solid var(--rule);margin:14px 0 4px;padding-top:12px"><b>In-app check-in review (Gemini)</b><p class="mut" style="font-size:13px;margin:4px 0 8px">Scores check-ins inside the app using Google's free Gemini tier. On the free tier Google may use what is sent to improve its products, and people at Google may read it. Leave this off to keep check-ins private; members can still use "Copy check-in for Claude" with their own Claude.</p><label class="chk"><input type="checkbox" id="c-ai" ${c.aiOn?'checked':''}> Turn on in-app review with Gemini</label></div>
+ <label for="c-url">''')
+R("if(id==='cSave'){if(!mgr())return;clearErrs($('#cfgForm'));if(!validCfg())return;const n=v=>+$(v).value;const x={...S.cfg,",
+  "if(id==='cSave'){if(!mgr())return;clearErrs($('#cfgForm'));if(!validCfg())return;const n=v=>+$(v).value;const x={...S.cfg,aiOn:!!$('#c-ai')?.checked,")
+R("const EDITK=['name',", "const EDITK=['aiOn','name',")
+
+# 10. owner-only one-time import + invite list view
+R('<h3>Members &amp; roles <span class="vis v-adm">Admins only</span></h3>',
+  '''${S.owner?`<div class="card" id="fbImpCard" style="margin:0 0 14px;padding:12px"><b>Import from the old claude.ai app</b> <span class="vis v-adm">Superadmin only</span><p class="mut" style="font-size:13px;margin:4px 0 8px">One time: choose the export file Claude made. It brings over members, roles, settings and entries, and puts existing members on the invite list.</p><input type="file" data-fbimp="1" accept="application/json,.json" aria-label="Export file from the old app"><span class="mut fbImpMsg" style="display:block;font-size:13px;margin-top:6px"></span></div>`:''}
+ <h3>Members &amp; roles <span class="vis v-adm">Admins only</span></h3>''')
+
+R("if(!S.cfg.salt){L._set=S.admin?`<h2>Set up your group</h2>",
+  "if(!S.cfg.salt){L._set=S.admin?`${S.owner?`" + IMPBOX + "`:''}<h2>Set up your group</h2>")
+
+# 11. handlers for sign out and import (delegated, like the rest of the app)
+R("if(id==='joinBtn'){",
+  "if(id==='fbOutBtn'){if(await ask('Sign out?','You can sign in again any time with the same email.','Sign out'))window.FB.signOut().then(()=>location.reload());return}\n if(id==='joinBtn'){")
+s = s.replace('</body>', '''<script>
+document.addEventListener('change',async e=>{if(!e.target.matches||!e.target.matches('[data-fbimp]')||!e.target.files[0])return;const m=e.target.parentElement.querySelector('.fbImpMsg');
+ if(!(await ask('Import the old app\\'s data?','This copies members, roles, settings and entries into this app. Run it once, before members start using the new app.','Import')))return;
+ try{m.textContent='Reading…';const t=await e.target.files[0].text();const r=await window.FB.importOld(t,(a,b)=>{m.textContent='Importing '+a+' of '+b+'…'});m.textContent='Done: '+r.written+' records imported'+(r.skipped.length?', '+r.skipped.length+' private records left out (members\\' own drafts stay with them)':'')+'. Reloading…';toast('Import finished','ok');setTimeout(()=>location.reload(),1800)}
+ catch(x){m.textContent='Import failed: '+(x?.code||x?.message||x);toast('Import failed','err')}});
+</script>
+</body>''', 1)
+
+# 12. guide / privacy wording
+R('Only what you ask it to review, through your own Claude account. Turn off "Help improve Claude" in Settings → Privacy so it is not us',
+  'Nothing, unless you copy your check-in into your own Claude chat yourself. If the group turns on in-app review it goes to Google Gemini instead (see Settings). In your own Claude, turn off "Help improve Claude" in Settings → Privacy so it is not us')
+
+open(OUT, 'w', encoding='utf-8').write(s)
+import base64
+for f in ('logo-256.png', 'logo-64.png'):
+    open(os.path.join(ROOT, 'public', f), 'wb').write(base64.b64decode(open(os.path.join(ROOT, 'app', f + '.b64')).read()))
+print('OK', len(s), 'bytes ->', OUT)

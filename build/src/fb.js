@@ -1,0 +1,230 @@
+// Firebase layer for Puneri Katta: gives the app the same small platform
+// interface it had on claude.ai (claude.use('db'|'user'|'sample'|...)),
+// plus a sign-in gate and an invite list. App logic is unchanged.
+import { initializeApp } from 'firebase/app';
+import {
+  getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithRedirect,
+  sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink, signOut, getRedirectResult,
+  setPersistence, browserLocalPersistence
+} from 'firebase/auth';
+import {
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+  doc, collection, getDoc, getDocs, setDoc, deleteDoc, onSnapshot
+} from 'firebase/firestore';
+import { getAI, getGenerativeModel, GoogleAIBackend } from 'firebase/ai';
+
+const OWNER_EMAIL = 'harish.ivision@gmail.com';
+const LS_EMAIL = 'pk:signinEmail';
+
+let app, auth, fs, ready, resolveReady, me = null; // me: {uid,email,id,name,photo}
+ready = new Promise(r => (resolveReady = r));
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const lower = s => String(s || '').trim().toLowerCase();
+const isEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim());
+
+// ---------- path helpers (app uses slash paths, like the artifact db) ----------
+const segs = p => String(p).split('/').filter(Boolean);
+const dref = p => { const s = segs(p); if (s.length % 2) throw new Error('Invalid document path: ' + p); return doc(fs, ...s) };
+const cref = p => { const s = segs(p); if (!(s.length % 2)) throw new Error('Invalid collection path: ' + p); return collection(fs, ...s) };
+const wrapDoc = s => ({ exists: s.exists(), id: s.id, data: () => (s.exists() ? JSON.parse(JSON.stringify(s.data())) : undefined) });
+const wrapQ = q => ({ metadata: { fromCache: !!q.metadata?.fromCache }, docs: q.docs.map(wrapDoc) });
+
+const db = Object.freeze({
+  doc: p => {
+    let r; try { r = dref(p) } catch (e) {
+      const fail = async () => { throw e };
+      return { get: fail, set: fail, delete: fail, onSnapshot: (f, er) => { setTimeout(() => er && er(e)); return () => {} } };
+    }
+    return {
+      get: async () => wrapDoc(await getDoc(r)),
+      set: async d => setDoc(r, JSON.parse(JSON.stringify(d))),
+      delete: async () => deleteDoc(r),
+      onSnapshot: (f, er) => onSnapshot(r, s => f(wrapDoc(s)), e => er && er(e)),
+    };
+  },
+  collection: p => {
+    let r; try { r = cref(p) } catch (e) {
+      return { get: async () => { throw e }, onSnapshot: (f, er) => { setTimeout(() => er && er(e)); return () => {} } };
+    }
+    return {
+      get: async () => wrapQ(await getDocs(r)),
+      onSnapshot: (f, er) => onSnapshot(r, q => f(wrapQ(q)), e => er && er(e)),
+    };
+  },
+});
+
+const user = Object.freeze({
+  id: async () => me?.id || null,
+  isOwner: async () => lower(me?.email) === OWNER_EMAIL,
+  canEdit: async () => false,
+  can: async () => !!me,
+  me: async () => (me ? { name: me.name, email: me.email } : null),
+  profiles: async ids => {
+    const out = {};
+    await Promise.all(ids.map(async id => {
+      try { const s = await getDoc(doc(fs, 'profiles', id)); if (s.exists()) out[id] = { name: s.data().name || '' } } catch (e) {}
+    }));
+    return out;
+  },
+});
+
+// Gemini (Firebase AI Logic). Only used when the group turns it on in Settings.
+let aiModel = null;
+const sample = async () => null;
+sample.json = async (prompt) => {
+  const cfg = await getDoc(doc(fs, 'config', 'tg')).catch(() => null);
+  if (!cfg?.exists() || !cfg.data().aiOn) throw new Error('In-app AI review is switched off for this group.');
+  if (!aiModel) aiModel = getGenerativeModel(getAI(app, { backend: new GoogleAIBackend() }), {
+    model: 'gemini-2.5-flash', generationConfig: { responseMimeType: 'application/json', temperature: 0.2 }
+  });
+  const r = await aiModel.generateContent(String(prompt) + '\n\nReply with JSON only.');
+  const t = r.response.text().trim().replace(/^```(json)?/i, '').replace(/```$/, '');
+  return JSON.parse(t);
+};
+
+async function useCap(name) {
+  await ready;
+  if (!me) return null;
+  if (name === 'db') return db;
+  if (name === 'user') return user;
+  if (name === 'sample') {
+    try { const c = await getDoc(doc(fs, 'config', 'tg')); return c.exists() && c.data().aiOn ? sample : null } catch (e) { return null }
+  }
+  return null; // dictation, tts: not available outside claude.ai (device keyboard mic still works)
+}
+
+// ---------- extra helpers the app calls in this build ----------
+async function invite(email, name) {
+  email = lower(email); if (!isEmail(email)) throw new Error('Enter a valid email.');
+  await setDoc(doc(fs, 'allow', email), { email, name: name || '', by: me?.id || '', at: Date.now() });
+}
+async function uninvite(email) { email = lower(email); if (email && email !== OWNER_EMAIL) await deleteDoc(doc(fs, 'allow', email)) }
+async function listInvites() { const q = await getDocs(collection(fs, 'allow')); return q.docs.map(d => d.data()) }
+
+// One-time import of the export from the old claude.ai app. Owner only.
+async function importOld(json, onProgress) {
+  if (lower(me?.email) !== OWNER_EMAIL) throw new Error('Only the superadmin can import.');
+  const data = typeof json === 'string' ? JSON.parse(json) : json;
+  if (!data || data.app !== 'puneri-katta-export' || !data.docs) throw new Error('This is not an export file from the old app.');
+  const ents = Object.entries(data.docs);
+  // id map + invite list first, so members land on their old ids
+  for (const [email, id] of Object.entries(data.idmap || {})) {
+    const e = lower(email); if (!isEmail(e)) continue;
+    await setDoc(doc(fs, 'idmap', e), { id, at: Date.now() });
+    await setDoc(doc(fs, 'allow', e), { email: e, name: data.names?.[id] || '', by: 'import', at: Date.now() });
+  }
+  if (data.idmap) { const myOld = data.idmap[OWNER_EMAIL]; if (myOld && me.id !== myOld) { const stray = me.id; me.id = myOld; try { await deleteDoc(doc(fs, 'profiles', stray)) } catch (e) {} } }
+  let n = 0, done = 0; const skipped = [], failed = [];
+  // one write at a time: small data set, and each write is checked by the rules on its own
+  for (const [p, d] of ents) {
+    const s = segs(p);
+    if (s.length % 2 || (s[0] === 'data' && s[1] === 'users' && s[2] !== me.id)) skipped.push(p); // others' private data stays private
+    else { try { await setDoc(doc(fs, ...s), d); n++ } catch (e) { failed.push(p + ': ' + (e.code || e.message)) } }
+    done++; if (onProgress && (done % 5 === 0 || done === ents.length)) onProgress(done, ents.length);
+  }
+  if (failed.length) throw new Error(failed.length + ' records could not be written, first: ' + failed[0]);
+  return { written: n, skipped };
+}
+
+// ---------- sign-in gate ----------
+function gate(html) {
+  let g = $('#fbGate');
+  if (!g) {
+    g = document.createElement('div'); g.id = 'fbGate'; g.setAttribute('role', 'dialog'); g.setAttribute('aria-modal', 'true');
+    g.style.cssText = 'position:fixed;inset:0;z-index:9999;background:var(--bg,#fdf8f1);display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto';
+    document.body.appendChild(g);
+  }
+  g.innerHTML = `<div style="max-width:420px;width:100%;text-align:center;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#2a2017">
+    <img src="logo-256.png" alt="" width="88" height="88" style="border-radius:20px;margin-bottom:10px">
+    <h1 style="font:600 26px/1.2 Georgia,serif;margin:0 0 4px">Puneri Katta</h1>
+    <p style="margin:0 0 18px;color:#7a6a5a">ASCENT Trust Group · private check-ins</p>${html}</div>`;
+  g.style.display = 'flex';
+  return g;
+}
+const btn = (id, label, ghost) => `<button id="${id}" type="button" style="display:block;width:100%;margin:8px 0;padding:13px 16px;border-radius:12px;font:600 16px system-ui,sans-serif;cursor:pointer;${ghost ? 'background:transparent;color:#8a4520;border:1.5px solid #8a4520' : 'background:#8a4520;color:#fff;border:0'}">${label}</button>`;
+const msg = t => `<p id="fbMsg" role="status" aria-live="polite" style="min-height:22px;margin:10px 0 0;color:#7a6a5a;font-size:14px">${esc(t || '')}</p>`;
+
+function showSignIn(note) {
+  const g = gate(`${note ? `<p style="background:#f5ecdd;border-radius:10px;padding:10px;font-size:14px">${esc(note)}</p>` : ''}
+    ${btn('fbGoogle', 'Continue with Google')}
+    <div style="margin:16px 0 6px;color:#7a6a5a;font-size:14px">or get a sign-in link by email</div>
+    <label for="fbEmail" style="position:absolute;left:-9999px">Your email</label>
+    <input id="fbEmail" type="email" autocomplete="email" placeholder="you@company.com" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1.5px solid #e3d6c3;font-size:16px">
+    ${btn('fbLink', 'Email me a sign-in link', true)}${msg('')}
+    <p style="font-size:13px;color:#7a6a5a;margin-top:14px">Invite only. Use the email your invite was sent to. This is the only link; bookmark it.</p>`);
+  g.querySelector('#fbGoogle').onclick = async () => {
+    const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
+    // full-page redirect: works in in-app browsers (WhatsApp, Gmail), iPhone and home-screen apps, where pop-ups fail
+    g.querySelector('#fbGoogle').disabled = true; g.querySelector('#fbMsg').textContent = 'Opening Google…';
+    try { await signInWithRedirect(auth, p) } catch (e) { g.querySelector('#fbGoogle').disabled = false; g.querySelector('#fbMsg').textContent = 'Could not open Google sign-in: ' + (e.code || e.message) }
+  };
+  g.querySelector('#fbLink').onclick = async () => {
+    const em = lower(g.querySelector('#fbEmail').value);
+    if (!isEmail(em)) { g.querySelector('#fbMsg').textContent = 'Enter a valid email, like you@company.com.'; return }
+    g.querySelector('#fbLink').disabled = true;
+    try {
+      await sendSignInLinkToEmail(auth, em, { url: location.origin + location.pathname, handleCodeInApp: true });
+      try { localStorage.setItem(LS_EMAIL, em) } catch (x) {}
+      g.querySelector('#fbMsg').textContent = `Link sent to ${em}. Open it on this device to sign in. Check spam if you don't see it in a minute.`;
+    } catch (e) { g.querySelector('#fbLink').disabled = false; g.querySelector('#fbMsg').textContent = 'Could not send the link: ' + (e.code || e.message) }
+  };
+}
+
+function showNotInvited(email) {
+  const g = gate(`<p style="background:#f5ecdd;border-radius:10px;padding:12px;font-size:15px">You're signed in as <b>${esc(email)}</b>, but this email isn't on the group's invite list.</p>
+    <p style="font-size:14px;color:#7a6a5a">If you were invited with another email, sign out and use that one. Otherwise ask Harish to invite this email.</p>
+    ${btn('fbOut', 'Sign out and use another email', true)}`);
+  g.querySelector('#fbOut').onclick = () => signOut(auth);
+}
+
+async function completeEmailLink() {
+  if (!isSignInWithEmailLink(auth, location.href)) return;
+  let em = null; try { em = localStorage.getItem(LS_EMAIL) } catch (x) {}
+  if (!em) em = prompt('Confirm the email you asked the sign-in link for:');
+  if (!em) return;
+  try { await signInWithEmailLink(auth, lower(em), location.href); try { localStorage.removeItem(LS_EMAIL) } catch (x) {} }
+  catch (e) { showSignIn('That sign-in link has expired or was already used. Ask for a new one.') }
+  history.replaceState(null, '', location.pathname + location.hash);
+}
+
+async function onUser(u) {
+  if (!u) { me = null; showSignIn(); return }
+  const email = lower(u.email);
+  if (!u.emailVerified && !(u.providerData || []).some(p => p.providerId === 'password' || p.providerId === 'emailLink')) { showSignIn('Please verify your email first.'); return }
+  // invite list check (rules let you read only your own entry)
+  let allowed = email === OWNER_EMAIL;
+  if (!allowed) { try { allowed = (await getDoc(doc(fs, 'allow', email))).exists() } catch (e) { allowed = false } }
+  if (!allowed) { me = null; showNotInvited(email); return }
+  let id = u.uid;
+  try { const m = await getDoc(doc(fs, 'idmap', email)); if (m.exists() && m.data().id) id = m.data().id } catch (e) {}
+  me = { uid: u.uid, email, id, name: u.displayName || email.split('@')[0], photo: u.photoURL || '' };
+  try { await setDoc(doc(fs, 'profiles', id), { name: me.name, at: Date.now() }, { merge: true }) } catch (e) {}
+  const g = $('#fbGate'); if (g) g.style.display = 'none';
+  if (resolveReady) { const r = resolveReady; resolveReady = null; r() }
+  else location.reload(); // switched account mid-session: start clean
+}
+
+async function start() {
+  const res = await fetch('/__/firebase/init.json');
+  if (!res.ok) throw new Error('Firebase config not found. Deploy with Firebase Hosting.');
+  const cfg = await res.json();
+  // Run Google's sign-in hand-over on the app's own address, so browsers that block
+  // cross-site storage (Safari, iPhone, privacy modes) keep the sign-in.
+  if (location.hostname && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') cfg.authDomain = location.host;
+  app = initializeApp(cfg);
+  auth = getAuth(app);
+  await setPersistence(auth, browserLocalPersistence);
+  fs = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+  await completeEmailLink();
+  try { await getRedirectResult(auth) } catch (e) { showSignIn('Google sign-in did not finish (' + (e.code || e.message) + '). Please try again, or use the email link.') ; }
+  onAuthStateChanged(auth, u => { onUser(u).catch(e => showSignIn('Something went wrong: ' + (e.code || e.message))) });
+}
+
+if (!window.claude) {
+  window.FB = { invite, uninvite, listInvites, importOld, signOut: () => signOut(auth), get email() { return me?.email || '' }, ownerEmail: OWNER_EMAIL };
+  window.claude = Object.freeze({ use: name => useCap(name) });
+  const go = () => start().catch(e => { gate(`${msg('')}`); $('#fbMsg').textContent = 'Could not start: ' + e.message });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+}

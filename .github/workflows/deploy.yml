@@ -1,0 +1,66 @@
+name: Test and deploy
+
+# Every push and pull request runs the full test suite.
+# Only a push to main that passes every test is deployed to Firebase.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install tools
+        run: |
+          npm install --no-audit --no-fund
+          pip install playwright pillow
+          python -m playwright install --with-deps chromium
+      - name: Build
+        run: sh build/build.sh
+      - name: Run all tests
+        run: sh tests/run.sh
+      - name: Keep the built app for the deploy step
+        uses: actions/upload-artifact@v4
+        with:
+          name: public
+          path: public
+          retention-days: 7
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write   # keyless sign-in to Google (Workload Identity), no secrets stored
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: public
+          path: public
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Sign in to Google Cloud (keyless)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/997457923916/locations/global/workloadIdentityPools/github/providers/github
+          service_account: github-deployer@puneri-katta.iam.gserviceaccount.com
+      - name: Deploy app and security rules
+        run: npx --yes firebase-tools@15 deploy --only hosting,firestore --project puneri-katta --non-interactive

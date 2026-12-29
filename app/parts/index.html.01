@@ -1,0 +1,400 @@
+<details><summary>Who adds or removes members?</summary><p>Only admins and the superadmin. When someone is removed, their shared data can be deleted from the app; their own Google Sheet stays theirs. Fund entries and meeting notes stay as group records.</p></details></div>
+<div class="gsec" id="g-once"><div class="do"><h3>Do these once</h3><ol>
+<li>In Claude: Settings → Privacy → switch off "Help improve Claude".</li>
+<li>Keep the group passphrase in two safe places.</li>
+<li>Under Settings, add your name and email, and connect your Google Sheet.</li>
+<li>Never stop sharing or delete this page; that erases it for everyone.</li>
+</ol></div></div>
+</section>
+
+<section class="view" id="v-setup">
+<h2>Settings</h2>
+<div class="seg stabs" id="sTabs"><button type="button" data-st="me">My profile<small>Only you</small></button><button type="button" data-st="grp">Group<small>Admins only</small></button></div>
+<p class="sh" id="sHint"></p>
+<div id="profCol" class="grid2"><div>
+<div class="card" id="profCard"></div>
+</div><aside>
+<div class="card"><h3>Who sees what of yours</h3><ul class="tight vlist2">
+<li><span class="vis v-grp">The group</span>Your name, the check-ins you submit and share (from the meeting), your goals, your exchange posts.</li>
+<li><span class="vis v-sa">Superadmin</span>Your email, for reminders.</li>
+<li><span class="vis v-me">Only you</span>Drafts, sections you mark private, your Google Sheet, your full record.</li>
+</ul><p class="mut" style="font-size:13px;margin:8px 0 0">Everything the group shares is encrypted with the group passphrase, and an admin approves each member.</p></div>
+</aside></div>
+<div id="grpCol">
+<div id="cfgForm"></div>
+<div id="permCard" style="margin-top:28px"></div>
+<h2 style="margin-top:28px">Reminders <span class="vis v-adm">Admins only</span></h2><div id="remind"></div>
+<div class="card" style="margin-top:20px"><h3>Another TG?</h3><p class="mut">Each group runs its own copy with its own data, passphrase and members. The new group's superadmin asks Harish for a fresh copy, opens it, and sets the group name, meeting day and time, and passphrase.</p></div>
+</div>
+<style>#v-setup .grid2>*{min-width:0}.stabs{max-width:520px}.stabs button{display:flex;flex-direction:column;align-items:center;line-height:1.2;padding:8px 10px}.stabs small{font-size:12px;font-weight:500;opacity:.8}
+.sh{font-size:14px;color:var(--mut);margin:0 0 14px}
+.vis{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;margin-inline-end:8px;vertical-align:middle;font-family:"Inter",system-ui,sans-serif}
+.v-grp{background:#2f8f5b;color:#fff}.v-sa{background:#6b4fa0;color:#fff}.v-me{background:var(--teal);color:#fff}.v-adm{background:#6b7a8f;color:#fff}
+.vlist2{padding-left:0!important;margin-left:0!important;list-style:none}.vlist2 li{margin:10px 0}.vrow2{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px}.vrow2 label{margin:0}</style>
+</section>
+</main>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const AREAS=[['business','Business','Revenue, margin, cash, pipeline, team: numbers vs last month and vs plan'],['personal','Personal','Health, energy, sleep, learning, state of mind'],['family','Family','Spouse, children, parents, home']];
+const SEV=['','FYI','Minor','Needs input','Serious','Critical'];
+const EX={business:[['Closed a ₹1.2Cr order with a new OEM client; Q4 target now 80% covered','Revenue ₹2.4Cr (+12% MoM)'],['Sales head resigned to join a competitor; ₹3Cr of pipeline at risk','Pipeline ₹3Cr, 4 key accounts'],['Receivables stretched; cash is tight for next month\'s payroll','Debtor days 95 vs 60 target'],['Hired a CFO after 5 months of search','Team 48 → 52']],
+personal:[['Back pain flared up; missed two weeks of gym and felt low','Weight 95 kg (−2), gym 4 sessions'],['Sleeping badly since the funding talks started','Sleep 5.5 h avg'],['Finished "The Hard Thing About Hard Things"; changed how I run reviews','2 books this month'],['Took my first full Sunday off in a year','1 digital-free day']],
+family:[['Father in hospital for 4 days while I was away for a plant audit; guilt','Hospital bill ₹1.8L'],['Daughter anxious about board exams in March','2 evenings a week with her'],['First family holiday in two years','4 days, Coorg'],['Spouse feels I bring work home every night','3 family dinners in 30 days']]};
+const XEX={need:['Looking for a GST consultant in Pune who handles exports','Context, budget, by when, and what good looks like'],lead:['Introduction: procurement head at a ₹500Cr auto-parts maker','Who, what they need, how warm the contact is, next step'],rec:['Recommend: CA firm that fixed our audit backlog in 6 weeks','Name, contact, what they did for you, rough cost'],book:['Thinking in Bets, Annie Duke','Why it mattered to you and who in the group should read it'],insight:['Moving sales incentives to collections cut debtor days by 20','What you tried, the numbers before and after, what you\'d do differently']};
+const SYM={'1':'↑','-1':'↓','0':'•'};
+const pulseWord=n=>['','Very rough','Very rough','Tough','Tough','Okay','Okay','Good','Good','Great','Great'][+n]||'';
+const pulseCol=n=>['','#c2412d','#c2412d','#d9772b','#d9772b','#c9a227','#c9a227','#6c9a3b','#6c9a3b','#2f8a5b','#2f8a5b'][+n]||'#999';
+function pts(a){if(!Array.isArray(a.points)){a.points=a.text?a.text.split('\n').filter(Boolean).map(t=>({t:t.replace(/^[•↑↓\-\*]\s*/,''),n:'',i:0})):[];if(!a.points.length)a.points=[{t:'',n:'',i:0}];if(a.nums&&!a.points[0].n)a.points[0].n=a.nums}return a.points}
+function sync(a){const p=pts(a).filter(x=>(x.t||'').trim()||(x.n||'').trim());a.text=p.map(x=>`${SYM[x.i]||'•'} ${x.t}${x.n?' — '+x.n:''}`).join('\n');a.nums=p.map(x=>x.n).filter(Boolean).join('; ')}
+function ptsHTML(k){const a=S.form.sections[k];return pts(a).map((p,i)=>{const ex=EX[k][i%EX[k].length];return`<div class="pt ${p.i>0?'up':p.i<0?'dn':''}"><textarea aria-label="Point ${i+1}" data-k="${k}" data-pi="${i}" data-pf="t" placeholder="${esc(ex[0])}">${esc(p.t)}</textarea>
+<div class="row"><input aria-label="Number for point ${i+1}" data-k="${k}" data-pi="${i}" data-pf="n" value="${esc(p.n)}" placeholder="${esc(ex[1])}"><select aria-label="Impact" data-k="${k}" data-pi="${i}" data-pf="i"><option value="0" ${!p.i?'selected':''}>• Neutral</option><option value="1" ${p.i>0?'selected':''}>↑ Positive</option><option value="-1" ${p.i<0?'selected':''}>↓ Negative</option></select>${pts(a).length>1?`<button type="button" class="x" data-rmpt="${k}" data-pi="${i}" aria-label="Remove point">×</button>`:''}</div></div>`}).join('')}
+function drawPts(k){const el=document.getElementById('pts-'+k);if(el)el.innerHTML=ptsHTML(k)}
+const ptsView=s=>Array.isArray(s.points)&&s.points.length?`<ul class="pts">${s.points.filter(p=>p.t||p.n).map(p=>`<li data-s="${SYM[p.i]||'•'}" class="${p.i>0?'good':p.i<0?'late':''}"><span style="color:var(--ink)">${esc(p.t)}</span>${p.n?` <span class="mut">— ${esc(p.n)}</span>`:''}</li>`).join('')}</ul>`:`<p>${esc(s.text)}</p>${s.nums?`<p class="mut">${esc(s.nums)}</p>`:''}`;
+const WHEEL={
+Happy:{Playful:['Aroused','Cheeky'],Content:['Free','Joyful'],Interested:['Curious','Inquisitive'],Proud:['Successful','Confident'],Accepted:['Respected','Valued'],Powerful:['Courageous','Creative'],Peaceful:['Loving','Thankful'],Trusting:['Sensitive','Intimate'],Optimistic:['Hopeful','Inspired']},
+Surprised:{Startled:['Shocked','Dismayed'],Confused:['Disillusioned','Perplexed'],Amazed:['Astonished','Awe'],Excited:['Eager','Energetic']},
+Bad:{Bored:['Indifferent','Apathetic'],Busy:['Pressured','Rushed'],Stressed:['Overwhelmed','Out of control'],Tired:['Sleepy','Unfocused']},
+Fearful:{Scared:['Helpless','Frightened'],Anxious:['Overwhelmed','Worried'],Insecure:['Inadequate','Inferior'],Weak:['Worthless','Insignificant'],Rejected:['Excluded','Persecuted'],Threatened:['Nervous','Exposed']},
+Angry:{'Let down':['Betrayed','Disrespected'],Humiliated:['Disrespected','Ridiculed'],Bitter:['Indignant','Violated'],Mad:['Furious','Jealous'],Aggressive:['Provoked','Hostile'],Frustrated:['Infuriated','Annoyed'],Distant:['Withdrawn','Numb'],Critical:['Skeptical','Dismissive']},
+Disgusted:{Disapproving:['Judgemental','Embarrassed'],Disappointed:['Appalled','Revolted'],Awful:['Nauseated','Detestable'],Repelled:['Horrified','Hesitant']},
+Sad:{Lonely:['Isolated','Abandoned'],Vulnerable:['Victimized','Fragile'],Despair:['Grief','Powerless'],Guilty:['Ashamed','Remorseful'],Depressed:['Empty','Inferior'],Hurt:['Disappointed','Embarrassed']}};
+const FCOL={Happy:'#f0cf6e',Surprised:'#bfaee8',Bad:'#93d6b5',Fearful:'#e8a9d9',Angry:'#e8a0a0',Disgusted:'#a6db9f',Sad:'#a3c6e3'};
+const VAL={Happy:1,Surprised:0};
+const PK={};let jFeel=[];
+const fLabel=f=>f.split('/').pop();
+const fTags=fs=>(fs||[]).map(f=>`<span class="tag" style="--c:${FCOL[f.split('/')[0]]||'#ddd'}">${esc(fLabel(f))}</span>`).join('');
+function fpHTML(key,sel){const st=PK[key]||{};const c=st.core;
+ let h=`<div class="fsel">${sel.length?sel.map(f=>`<button type="button" class="chip on" data-fp="${key}" data-rm="${esc(f)}" style="--c:${FCOL[f.split('/')[0]]}" aria-label="Remove ${esc(fLabel(f))}">${esc(fLabel(f))} ×</button>`).join(''):'<span class="mut">Tap a colour, then narrow it down. Pick up to 5.</span>'}</div>`;
+ h+=`<div class="frow">${Object.keys(WHEEL).map(k=>`<button type="button" class="chip ${c===k?'cur':''}" data-fp="${key}" data-core="${k}" style="--c:${FCOL[k]}">${k}</button>`).join('')}</div>`;
+ if(c)h+=`<div class="frow sub" style="--c:${FCOL[c]}">${Object.keys(WHEEL[c]).map(s=>`<button type="button" class="chip ${st.sec===s?'cur':''}" data-fp="${key}" data-sec="${esc(s)}" style="--c:${FCOL[c]}">${esc(s)}</button>`).join('')}</div>`;
+ if(c&&st.sec)h+=`<div class="frow sub" style="--c:${FCOL[c]}"><button type="button" class="chip" data-fp="${key}" data-add="${esc(c+'/'+st.sec)}" style="--c:${FCOL[c]}">Just ${esc(st.sec.toLowerCase())}</button>${WHEEL[c][st.sec].map(t=>`<button type="button" class="chip" data-fp="${key}" data-add="${esc(c+'/'+st.sec+'/'+t)}" style="--c:${FCOL[c]}">${esc(t)}</button>`).join('')}</div>`;
+ return h}
+function fpGet(key){return key==='journal'?jFeel:S.form.sections[key].feelings||(S.form.sections[key].feelings=[])}
+function fpDraw(key){const el=document.getElementById('fp-'+key);if(el)el.innerHTML=fpHTML(key,fpGet(key))}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-fp]');if(!b)return;const key=b.dataset.fp,sel=fpGet(key),st=PK[key]||(PK[key]={});
+ if(b.dataset.core){st.core=st.core===b.dataset.core?null:b.dataset.core;st.sec=null}
+ else if(b.dataset.sec){st.sec=st.sec===b.dataset.sec?null:b.dataset.sec}
+ else if(b.dataset.add){if(!sel.includes(b.dataset.add)&&sel.length<5)sel.push(b.dataset.add);PK[key]={}}
+ else if(b.dataset.rm){const i=sel.indexOf(b.dataset.rm);if(i>-1)sel.splice(i,1)}
+ fpDraw(key);if(key!=='journal'&&S.form)autosave()});
+const DEF={tagline:'ASCENT Trust Group',meetWeek:2,meetDay:4,name:'Puneri Katta',meetTime:'10:00',lockHours:48,minScore:6,quarterly:6000,cur:'₹',meetMins:180,roundMins:5,remind:[7,3,2],appUrl:'',upi:''};
+const S={cfg:{...DEF},cfgBase:{},rosterBase:{},fac:{},fin:{},snotes:{},satt:{},sven:{},roster:{},contacts:{},mySet:{},mk:{},relKey:{},posts:{},reps:{},me:null,admin:false,members:{},ci:{},goals:{},meetings:{},ledger:{},journal:{},full:{},myGoals:{},names:{},emails:{},form:null,formYm:null,loaded:false,memLoaded:false};
+let db=null,user=null,sample=null,mcp=null;
+const pad=n=>String(n).padStart(2,'0');
+const ymOf=d=>d.getFullYear()+'-'+pad(d.getMonth()+1);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const ymLabel=ym=>{const[y,m]=ym.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'})};
+const fmtD=d=>d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});
+const fmtT=d=>d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
+const money=n=>S.cfg.cur+Math.round(n||0).toLocaleString('en-IN');
+const WDAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],WEEKS=['','First','Second','Third','Fourth','Last'];
+function nthDay(y,m,week,day){if(+week===5){const L=new Date(y,m+1,0);return new Date(y,m,L.getDate()-((L.getDay()-day+7)%7))}const f=new Date(y,m,1);return new Date(y,m,1+((day-f.getDay()+7)%7)+7*(week-1))}
+function secondThu(y,m){return nthDay(y,m,+(S.cfg.meetWeek||2),+(S.cfg.meetDay??4))}
+const ruleText=()=>`${WEEKS[+(S.cfg.meetWeek||2)]} ${WDAYS[+(S.cfg.meetDay??4)]} of every month`;
+function meetingFor(ym){const[y,m]=ym.split('-').map(Number);const ov=S.cfg.dates?.[ym]||S.meetings[ym]?.date;let d;if(ov){const[a,b,c]=ov.split('-').map(Number);d=new Date(a,b-1,c)}else d=secondThu(y,m-1);const[h,mi]=(S.cfg.meetTime||'10:00').split(':').map(Number);d.setHours(h||0,mi||0,0,0);return d}
+const deadline=ym=>new Date(meetingFor(ym).getTime()-(+S.cfg.lockHours||0)*3600e3);
+function addMonth(ym,k){const[y,m]=ym.split('-').map(Number);return ymOf(new Date(y,m-1+k,1))}
+function nextYm(){const now=Date.now();let ym=ymOf(new Date());if(meetingFor(ym).getTime()+6*3600e3<now)ym=addMonth(ym,1);return ym}
+function until(t){let s=Math.max(0,t-Date.now())/1000;const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d} day${d>1?'s':''} ${h} h`:h?`${h} h ${m} min`:`${m} min`}
+const setH=(sel,html)=>{const el=typeof sel==='string'?$(sel):sel;if(el&&el._h!==html){el.innerHTML=html;el._h=html}};
+const status=t=>{const e=$('#status');e.textContent=t||'';e.style.display=t?'block':'none'};
+const name=id=>S.members[id]?.name||S.names[id]||'Member';
+const ROLES={member:'Member',viewer:'Viewer',finance:'Finance manager',scribe:'Scribe','finance+scribe':'Finance + Scribe',admin:'Admin (Facilitator)'};
+const ADMINR=['admin','facilitator'];
+const rolesOf=id=>{const r=S.roster[id]?.role||'member';return r==='finance+scribe'?['finance','scribe']:ADMINR.includes(r)?['facilitator','member']:[r]};
+const roleLabelX=0;
+const roleLabel=id=>S.roster[id]?.admin?'Superadmin':ROLES[S.roster[id]?.role||'member']||'Member';
+const hasRole=k=>S.admin||(!!S.roster[S.me]?.ok&&rolesOf(S.me).includes(k));
+const PROLES=[['member','Member'],['viewer','Viewer'],['finance','Finance'],['scribe','Scribe']];
+const FEAT=[['checkin_submit','Submit check-ins','Write and submit the monthly check-in'],['board_view','Read check-ins at the meeting','Meeting board and agenda'],['brief_generate','Create the meeting brief','Ask Claude for themes and questions'],
+ ['notes_view','Read meeting notes','Decisions, takeaways, action items'],['notes_edit','Post meeting notes','Paste and save the Plaud summary'],['exchange_view','Read the exchange','Needs, leads, books, recommendations'],['exchange_post','Post and reply on the exchange',''],
+ ['fund_view','See the group fund','Balance and full ledger; everyone sees their own dues'],['fund_edit','Record fund entries','Contributions and expenses'],['att_view','See attendance and discipline','Everyone always sees their own record'],['att_edit','Mark attendance','Present, late, missed, excused'],['venue_edit','Plan and book venues','Block, book or cancel the venue for each meeting'],['event_edit','Add group events','Outings, socials and family events, sent to everyone\'s calendar'],['analytics_view','See group analytics','Group pulse, mood, shared goals']];
+const ALLR=['member','finance','scribe','viewer'],DOERS=['member','finance','scribe'];
+const DEFP={checkin_submit:DOERS,board_view:ALLR,brief_generate:DOERS,notes_view:ALLR,notes_edit:['scribe'],exchange_view:ALLR,exchange_post:DOERS,fund_view:ALLR,fund_edit:['finance'],att_view:ALLR,att_edit:['scribe'],venue_edit:['finance'],event_edit:['finance'],analytics_view:ALLR};
+const perms=()=>({...DEFP,...(S.cfg.perms||{})});
+const can=f=>S.admin||(!!S.roster[S.me]?.ok&&(rolesOf(S.me).includes('facilitator')||rolesOf(S.me).some(x=>(perms()[f]||[]).includes(x))));
+const isViewer=id=>!S.roster[id]?.admin&&!rolesOf(id).some(x=>(perms().checkin_submit||[]).includes(x));
+const isInactive=id=>S.members[id]?.active===false||S.roster[id]?.active===false;
+const active=()=>Object.keys(S.members).filter(id=>S.roster[id]?.ok&&!isInactive(id)&&!isViewer(id));
+const isFacId=id=>!!S.rosterBase[id]?.ok&&ADMINR.includes(S.rosterBase[id]?.role);
+const isFac=()=>!S.admin&&isFacId(S.me);
+const mgr=()=>S.admin||isFac();
+const EDITK=['name','tagline','logo','meetWeek','meetDay','meetTime','lockHours','minScore','quarterly','meetMins','roundMins','appUrl','perms','dates','remind','agendaT','agendas','journal','calOn','calOwner','about','founded','feeMeet','fineLate','fineMiss','splitVenue','fineLateCi','period'];
+function facList(){return Object.keys(S.rosterBase).filter(isFacId)}
+function rebuildRoster(){const base=S.rosterBase,out=JSON.parse(JSON.stringify(base)),ov={};
+ for(const f of facList())for(const [u,e] of Object.entries(S.fac[f]?.r||{})){if(base[u]?.admin||isFacId(u)||ADMINR.includes(e.role))continue;if(!ov[u]||(e.at||0)>(ov[u].at||0))ov[u]=e}
+ for(const [u,e] of Object.entries(ov)){const b=base[u]||{};if((b.roleAt||b.at||0)>(e.at||0))continue;out[u]={...b,ok:!!e.ok,role:e.role||b.role||'member',active:e.active!==false,by:'fac',at:e.at}}
+ S.roster=out}
+function rebuildCfg(){const b=S.cfgBase||{};let fc=null;for(const f of facList()){const c=S.fac[f]?.cfg;if(c&&(!fc||c.at>fc.at))fc=c}
+ const over={};if(fc&&(fc.at||0)>(b.cfgAt||0))for(const k of EDITK)if(fc.cfg&&k in fc.cfg)over[k]=fc.cfg[k];
+ S.cfg={...DEF,...b,...over}}
+function relOf(ym){const m=S.meetings[ym];if(m?.rel)return m.rel;let best=null;for(const f of facList()){const x=S.fac[f]?.rel?.[ym];if(x&&(!best||x.at>best.at))best=x}return best?.rel||null}
+async function writeRoster(u,patch){const now=Date.now();if(S.rosterBase[u]?.admin&&(patch.ok===false||patch.active===false||patch.role))throw new Error('superadmin is permanent');if(S.admin){const b=S.rosterBase[u]||{};return put('roster/'+u,{...b,...patch,at:b.at||now,roleAt:now})}
+ if(!isFac()||S.rosterBase[u]?.admin||isFacId(u)||ADMINR.includes(patch.role)||u===S.me)throw new Error('not allowed');const cur=S.roster[u]||{};
+ return put(`fac/${S.me}/r/${u}`,{ok:patch.ok??!!cur.ok,role:patch.role??cur.role??'member',active:patch.active??(cur.active!==false),at:now})}
+async function writeCfg(obj){const now=Date.now();if(S.admin)return put('config/tg',{...S.cfgBase,...obj,salt:S.cfgBase.salt,check:S.cfgBase.check,cfgAt:now});
+ if(!isFac())throw new Error('not allowed');const cfg={};for(const k of EDITK){if(k in obj)cfg[k]=obj[k];else if(k in S.cfg)cfg[k]=S.cfg[k]}return put(`fac/${S.me}/c/cfg`,{cfg,at:now})}
+const facSubs={};function watchFac(f){if(facSubs[f])return;facSubs[f]=1;S.fac[f]=S.fac[f]||{};
+ db.collection(`fac/${f}/r`).onSnapshot(q=>{const o={};q.docs.forEach(d=>o[d.id]=d.data());S.fac[f].r=o;rebuildRoster();renderView(true);render()},()=>{});
+ db.collection(`fac/${f}/c`).onSnapshot(q=>{const d=q.docs.find(x=>x.id==='cfg');S.fac[f].cfg=d?d.data():null;const cs=q.docs.find(x=>x.id==='calstat');S.fac[f].calstat=cs?cs.data():null;rebuildCfg();render()},()=>{});
+ db.collection(`fac/${f}/rel`).onSnapshot(q=>{const o={};q.docs.forEach(d=>o[d.id]=d.data());S.fac[f].rel=o;openSealed();render()},()=>{})}
+const trusted=(id,f)=>!!S.roster[id]?.ok&&(S.roster[id]?.admin||rolesOf(id).includes('facilitator')||rolesOf(id).some(x=>(perms()[f]||[]).includes(x)));
+
+function latestOf(arr){return arr.filter(Boolean).sort((a,b)=>(b.at||0)-(a.at||0))[0]||null}
+function notesFor(ym){return latestOf([S.meetings[ym]?.notes,...Object.entries(S.snotes).filter(([u])=>trusted(u,'notes_edit')).map(([u,m])=>m[ym]?.notes)])}
+function attFor(ym){const m=S.meetings[ym];return(latestOf([m?.att?{att:m.att,at:m.attAt||1}:null,...Object.entries(S.satt).filter(([u])=>trusted(u,'att_edit')).map(([u,x])=>x[ym]?{att:x[ym].att,at:x[ym].at}:null)])||{}).att||{}}
+function venueFor(ym){const vp=typeof venuePlan==='function'&&S.sven?venuePlan(ym):null;if(vp?.venue&&vp.status!=='Cancelled')return vp.venue;const m=S.meetings[ym];return(latestOf([m?.venue?{v:m.venue,at:m.attAt||1}:null,...Object.entries(S.satt).filter(([u])=>trusted(u,'att_edit')).map(([u,x])=>x[ym]?.venue?{v:x[ym].venue,at:x[ym].at}:null)])||{}).v||''}
+const approved=()=>S.admin||!!S.roster[S.me]?.ok;
+const chains={};
+function put(p,data){const run=()=>db.doc(p).set(data);chains[p]=(chains[p]||Promise.resolve()).then(run,run);return chains[p]}
+function del(p){return db.doc(p).delete()}
+let KEY=null;const TE=new TextEncoder(),TD=new TextDecoder();
+const b64=u=>{u=new Uint8Array(u);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
+const ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function deriveKey(pass,salt){const base=await crypto.subtle.importKey('raw',TE.encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt:ub64(salt),iterations:250000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function seal(o,k=KEY){const iv=crypto.getRandomValues(new Uint8Array(12));return{iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,TE.encode(JSON.stringify(o))))}}
+async function unsealObj(e,k=KEY){if(!e||!k)return null;try{return JSON.parse(TD.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(e.iv)},k,ub64(e.ct))))}catch(x){return null}}
+const EC={name:'ECDH',namedCurve:'P-256'};
+async function genMonthKey(){const kp=await crypto.subtle.generateKey(EC,true,['deriveKey']);return{pub:await crypto.subtle.exportKey('jwk',kp.publicKey),priv:await crypto.subtle.exportKey('jwk',kp.privateKey)}}
+async function tlSeal(o,pubJwk){const pub=await crypto.subtle.importKey('jwk',pubJwk,EC,false,[]);const eph=await crypto.subtle.generateKey(EC,true,['deriveKey']);const k=await crypto.subtle.deriveKey({name:'ECDH',public:pub},eph.privateKey,{name:'AES-GCM',length:256},false,['encrypt']);const iv=crypto.getRandomValues(new Uint8Array(12));return{epk:await crypto.subtle.exportKey('jwk',eph.publicKey),iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,TE.encode(JSON.stringify(o))))}}
+async function tlOpen(e,privJwk){try{const priv=await crypto.subtle.importKey('jwk',privJwk,EC,false,['deriveKey']);const epk=await crypto.subtle.importKey('jwk',e.epk,EC,false,[]);const k=await crypto.subtle.deriveKey({name:'ECDH',public:epk},priv,{name:'AES-GCM',length:256},false,['decrypt']);return JSON.parse(TD.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(e.iv)},k,ub64(e.ct))))}catch(x){return null}}
+const TLC={};
+async function openSealed(){let changed=false;for(const ym of new Set([...Object.keys(S.meetings),...facList().flatMap(f=>Object.keys(S.fac[f]?.rel||{}))])){const rl=relOf(ym);if(rl&&!S.relKey[ym]){const p=await unsealObj(rl);if(p?.priv){S.relKey[ym]=p.priv;changed=true}}}
+ for(const [u,ms] of Object.entries(S.ci))for(const [ym,c] of Object.entries(ms)){const tl=c._raw?.tl;if(!tl||c.opened)continue;const pk=S.relKey[ym];if(!pk){c.sealed=true;continue}const key=u+'/'+ym+'/'+c._raw.updatedAt;let v=TLC[key];if(!v){v=await tlOpen(tl,pk);if(v)TLC[key]=v}if(v){Object.assign(c,v,{opened:true,sealed:false});changed=true}}
+ if(changed)render()}
+async function ensureMonthKeys(){if(S.keysBusy||!mgr()||!KEY||!S.loaded||!S.mkLoaded)return;S.keysBusy=true;try{let ym=nextYm();for(let i=0;i<12&&S.owner;i++,ym=addMonth(ym,1)){const m=S.meetings[ym]||{};if(m.pub&&S.mk[ym])continue;if(m.pub&&!S.mk[ym])continue;const k=await genMonthKey();await put(`data/users/${S.me}/lists/mk/${ym}`,{priv:k.priv,at:Date.now()});S.mk[ym]={priv:k.priv};const{_raw,locked,date,pub,rel,fk,...sec}=m;await putS(`meetings/${ym}`,{date:date||null,pub:k.pub,...(rel?{rel}:{}),...(fk?{fk}:{})},sec)}
+ if(S.owner){const facs=Object.keys(S.members).filter(u=>u!==S.me&&isFacId(u)&&S.members[u]?._raw?.fpub);
+  for(const ym of Object.keys(S.mk)){const m=S.meetings[ym];if(!m?.pub)continue;const fk={...(m.fk||{})};let ch=false;for(const u of facs)if(!fk[u]){fk[u]=await tlSeal({priv:S.mk[ym].priv},S.members[u]._raw.fpub);ch=true}
+   for(const u of Object.keys(fk))if(!facs.includes(u)){delete fk[u];ch=true}
+   if(ch){const{_raw,locked,date,pub,rel,fk:_f,...sec}=m;await putS(`meetings/${ym}`,{date:date||null,pub,...(rel?{rel}:{}),fk},sec)}}}
+ for(const ym of Object.keys(S.mk)){const m=S.meetings[ym];if(m?.pub&&!relOf(ym)&&Date.now()>=meetingFor(ym).getTime()-15*60e3)await releaseMonth(ym)}}catch(e){}S.keysBusy=false}
+async function facKeys(){if(S.owner||!isFac()||!KEY||!S.me||S.facBusy)return;S.facBusy=true;try{
+ let k=S.fkey;if(!k){const s=await db.doc(`data/users/${S.me}/fkey`).get();if(s.exists)k=s.data();else{k=await genMonthKey();await put(`data/users/${S.me}/fkey`,k)}S.fkey=k}
+ const m=S.members[S.me];if(m&&JSON.stringify(m._raw?.fpub)!==JSON.stringify(k.pub))await put('members/'+S.me,{...m._raw,fpub:k.pub});
+ for(const [ym,mt] of Object.entries(S.meetings)){if(S.mk[ym]||!mt.fk?.[S.me])continue;const v=await tlOpen(mt.fk[S.me],k.priv);if(v?.priv)S.mk[ym]={priv:v.priv}}
+ S.mkLoaded=true}catch(e){}S.facBusy=false;ensureMonthKeys()}
+async function releaseMonth(ym){const m=S.meetings[ym],k=S.mk[ym];if(!m||!k||relOf(ym))return;if(!S.admin){if(isFac())await put(`fac/${S.me}/rel/${ym}`,{rel:await seal({priv:k.priv}),at:Date.now()});return}const{_raw,locked,date,pub,rel,fk,...sec}=m;await putS(`meetings/${ym}`,{date:date||null,pub,rel:await seal({priv:k.priv}),...(fk?{fk}:{})},sec)}
+async function putS(p,meta,secret){return put(p,{...meta,sec:await seal(secret)})}
+async function unseal(d){const s=await unsealObj(d.sec);const o={...d,...(s||{})};delete o.sec;o._raw=d;if(d.sec&&!s)o.locked=true;return o}
+function subS(path,cb){let n=0;return db.collection(path).onSnapshot(q=>{const my=++n;Promise.all(q.docs.map(async d=>[d.id,await unseal(d.data())])).then(a=>{if(my===n)cb(Object.fromEntries(a),q)})},()=>{})}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function quarter(dstr){const[y,m]=dstr.split('-').map(Number);if((S.cfg?.period||'half')==='half')return y+'-H'+(m<=6?1:2);return y+'-Q'+(Math.floor((m-1)/3)+1)}
+
+/* ---------- header ---------- */
+function gcal(d){return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'T'+pad(d.getHours())+pad(d.getMinutes())+'00'}
+function calUrl(ym){const s=meetingFor(ym),e=new Date(s.getTime()+(+S.cfg.meetMins||180)*60e3),v=venueFor(ym)||'';let tz='';try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone}catch(x){}
+ return'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(S.cfg.name+' – '+ymLabel(ym)+' meeting')+'&dates='+gcal(s)+'/'+gcal(e)+(tz?'&ctz='+encodeURIComponent(tz):'')+'&details='+encodeURIComponent('Check-ins close '+fmtD(deadline(ym))+', '+fmtT(deadline(ym))+(S.cfg.appUrl?'\n'+S.cfg.appUrl:''))+(v?'&location='+encodeURIComponent(v):'')}
+function renderHero(){if(S.me&&S.members?.[S.me]){const w=$('#who');if(w)w.innerHTML=avi(S.me,30)+'<span>'+esc(name(S.me).split(' ')[0])+(S.owner?' · superadmin':'')+'</span>'}
+ const ym=nextYm(),mt=meetingFor(ym),dl=deadline(ym),now=Date.now();
+ $('#tgName').textContent=S.cfg.name;{const t=$('#tgTag');if(t)t.textContent=S.cfg.tagline||'';const lg=$('#tgLogo'),src=S.cfg.logo&&/^data:image\/(png|jpeg|webp);base64,/.test(S.cfg.logo)?S.cfg.logo:'logo-256.png';if(lg&&lg.getAttribute('src')!==src){lg.src=src;const fi=document.querySelector('link[rel=icon]');if(fi)fi.href=src}const tt=`${S.cfg.name} – TG Check-in`;if(document.title!==tt)document.title=tt;document.querySelectorAll('.gname').forEach(x=>x.textContent=S.cfg.name)}
+ $('#countdown').textContent=now<dl?`Check-ins close in ${until(dl)}`:now<mt?`Window closed · meeting in ${until(mt)}`:'Meeting today';
+ $('#when').textContent=`${ymLabel(ym)} meeting: ${fmtD(mt)}, ${fmtT(mt)} · submit by ${fmtD(dl)}, ${fmtT(dl)}`;
+ const ids=active();const sub=ids.map(id=>S.ci[id]?.[ym]).filter(Boolean);
+ $('#meter')._set=ids.map(id=>{const c=S.ci[id]?.[ym];return`<i class="${c?(c.late?'lt':'on'):''}" title="${esc(name(id))}"></i>`}).join('');
+ $('#calLink').href=calUrl(ym);
+ {const n=$('#dlNote'),v=view(),show=['home','checkin','meeting'].includes(v)&&!!KEY;const clk='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+  const cal=`<a href="${esc(calUrl(ym))}" target="_blank" rel="noopener">Add to calendar</a>`;let cls='info',txt;
+  if(now<dl)txt=`<b>Check-ins close ${esc(fmtD(dl))}, ${esc(fmtT(dl))}</b> · ${esc(until(dl))} left<span class="sub">${esc(ymLabel(ym))} meeting: ${esc(fmtD(mt))}, ${esc(fmtT(mt))} · ${cal}</span>`;
+  else if(now<mt.getTime()-15*60e3){cls='info warn';txt=`<b>Check-ins closed ${esc(fmtD(dl))}, ${esc(fmtT(dl))}</b><span class="sub">You can still submit; it will be marked late. Meeting ${esc(fmtD(mt))}, ${esc(fmtT(mt))} · ${cal}</span>`}
+  else txt=`<b>Meeting today at ${esc(fmtT(mt))}</b><span class="sub">Check-ins are open on the meeting board.</span>`;
+  n.className=cls;n._set=clk+'<div>'+txt+'</div>';n.style.display=show?'flex':'none'}$('#chip').textContent=now<dl?`Closes in ${until(dl)}`:now<mt?`Meeting in ${until(mt)}`:'Meeting today';
+ $('#cnt').textContent=ids.length?`${sub.length} of ${ids.length} members checked in${sub.some(c=>c.late)?' · orange = late':''}`:'';
+}
+
+/* ---------- my check-in ---------- */
+function blankForm(){const s={};AREAS.forEach(([k])=>s[k]={text:'',nums:'',points:[{t:'',n:'',i:0}],pulse:5,share:true,feelings:[]});return{sections:s,issue:{title:'',sev:1,ask:''},gv:{},ai:null,drive:true}}
+let saveT=null;
+function draftPath(ym){return`data/users/${S.me}/draft-${ym}`}
+async function loadForm(){
+ const ym=nextYm();if(S.formYm===ym&&S.form)return;S.formYm=ym;S.form=blankForm();
+ try{const s=await db.doc(draftPath(ym)).get();if(s.exists){const d=s.data();S.form={...blankForm(),...JSON.parse(JSON.stringify(d))};S.formAt=d.at||0}}catch(e){}watchDraft(ym);
+ renderForm();
+}
+let draftUn=null,draftWYm=null;
+function watchDraft(ym){if(draftWYm===ym||!db)return;draftWYm=ym;try{typeof draftUn==='function'&&draftUn()}catch(x){}
+ draftUn=db.doc(draftPath(ym)).onSnapshot(s=>{if(!s.exists)return;const d=s.data();if(d.src!=='sheet'||!(d.at>(S.formAt||0))||S.formYm!==ym)return;
+  if(document.activeElement?.closest?.('#ciForm')){S.sheetPending=true;return}
+  S.form={...blankForm(),...JSON.parse(JSON.stringify(d))};S.formAt=d.at;S.sheetNote='Updated from your Google Sheet '+fmtT(new Date(d.at));if(view()==='checkin')renderForm()},()=>{})}
+async function publishSheetGoals(){if(!KEY)return;for(const[id,x]of Object.entries(S.myGoals)){if(!x.syncNew)continue;const y={...x};delete y.syncNew;try{if(y.share)await putS(`checkins/${S.me}/g/${id}`,{at:y.at||Date.now()},y);await put(`data/users/${S.me}/lists/goals/${id}`,y)}catch(e){}}}
+function sheetSetupHTML(){const st=S.mySet||{},sy=S.sync,ok=sy?.at&&sy.sheetId&&sy.sheetId===st.sheetId;
+ const stp=(n,done,t,body)=>`<div class="sstep${done?' done':''}"><span class="sn">${done?'✓':n}</span><div><b>${t}</b>${body}</div></div>`;
+ return `<style>.sstep{display:flex;gap:10px;margin:10px 0}.sn{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--soft);font-weight:700}.sstep.done .sn{background:#2f8f5b;color:#fff}.sstep input{width:100%;margin-top:6px}</style>`+
+ stp(1,!!st.sheetId,'Paste your Sheet link',`<p class="mut" style="font-size:13px;margin:2px 0">Use an empty Sheet. <a href="https://sheets.new" target="_blank" rel="noopener">Create one</a> while signed in to the Google account you want.</p><input id="shUrl" aria-label="Your Google Sheet link" type="url" inputmode="url" placeholder="https://docs.google.com/spreadsheets/d/…" value="${esc(st.sheetUrl||'')}"><div class="row" style="margin-top:8px"><button class="ghost" id="shSave">Save link</button><span class="mut" id="shMsg" style="font-size:13px"></span></div>`)+
+ stp(2,ok,'Connect',`<p class="mut" style="font-size:13px;margin:2px 0">One time only: tap, paste into any chat on claude.ai and send. Claude connects your Sheet, fills it in, and turns on hourly sync (7 am to 11 pm). Needs Google Sheets connected in your Claude, with the same Google account as the Sheet.</p><button class="ghost" id="pAuto" ${st.sheetId?'':'disabled'}>Copy connect message</button>`)+
+ stp(3,ok,'Connection',ok?`<p style="font-size:14px;margin:2px 0;color:#2f8f5b">Connected. Last synced ${esc(fmtD(new Date(sy.at)))} ${esc(fmtT(new Date(sy.at)))}${sy.note?` · ${esc(sy.note)}`:''}</p><p style="font-size:14px;margin:2px 0"><a href="${esc(st.sheetUrl)}" target="_blank" rel="noopener">Open my Sheet</a></p><button class="ghost" id="shNow">Test / sync now</button>`:st.sheetId?`<p class="mut" style="font-size:14px;margin:2px 0">Waiting for Claude to connect. This turns green by itself once the first sync runs.</p>`:`<p class="mut" style="font-size:14px;margin:2px 0">Not connected yet.</p>`);}
+function autosave(){S.form.ai=S.form.ai?{...S.form.ai,stale:true}:null;clearTimeout(saveT);saveT=setTimeout(()=>{S.form.at=Date.now();S.form.src='app';S.formAt=S.form.at;put(draftPath(S.formYm),JSON.parse(JSON.stringify(S.form))).then(()=>$('#saved')&&($('#saved').textContent='Draft saved privately '+fmtT(new Date()))).catch(()=>{})},1500);renderSubmit()}
+function renderForm(){setTimeout(()=>{try{renderVoice()}catch(x){}},0);setTimeout(()=>{const sv=$('#saved');if(sv&&S.sheetNote){sv.textContent=S.sheetNote;S.sheetNote=''}},0);
+ const ym=S.formYm,f=S.form,mine=S.ci[S.me]?.[ym];
+ $('#ciTitle').textContent=`Your ${ymLabel(ym)} check-in`;
+ const goals=Object.entries(S.myGoals);
+ const acts=myActions();
+ $('#ciForm').innerHTML=(acts.length?`<div class="notice"><b>From last meeting you committed to:</b><ul class="tight">${acts.map(a=>`<li>${esc(a.task)}${a.due?` <span class="mut">(by ${esc(a.due)})</span>`:''}</li>`).join('')}</ul><span class="mut">Say how it went in your points.</span></div>`:'')+(mine?`<div class="notice">Submitted ${fmtD(new Date(mine.submittedAt))}${mine.late?' · <b class="late">late</b>':''}. You can edit and resubmit until the meeting.</div>`:'')+
+ AREAS.map(([k,l,h])=>{const a=f.sections[k];return`<div class="card area" data-step="${k}"><h3>${l}<span class="mut" style="font-size:14px">pulse <b id="pv-${k}">${a.pulse}</b>/10</span></h3>
+ <p class="mut" style="margin:0">${h}</p>
+ <label>What happened, and how it affected you <span class="mut">· one point per event, with its number</span></label><div id="pts-${k}">${ptsHTML(k)}</div>
+ <button type="button" class="ghost" data-addpt="${k}" style="margin-top:4px">+ Add another point</button>
+ <label>How does it make you feel?</label><div class="fp" id="fp-${k}">${fpHTML(k,a.feelings||[])}</div>
+ <label id="pl-${k}">How was this month? <span class="pword" id="pw-${k}" style="--pc:${pulseCol(a.pulse)}">${a.pulse} · ${pulseWord(a.pulse)}</span></label>
+ <div class="pscale" role="radiogroup" aria-labelledby="pl-${k}">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button type="button" role="radio" aria-checked="${+a.pulse===n}" aria-label="${n}, ${pulseWord(n)}" class="${+a.pulse===n?'on':''}" data-pk="${k}" data-pv="${n}" style="--pc:${pulseCol(n)}">${n}</button>`).join('')}</div>
+ <div class="pends"><span>Very rough</span><span>Okay</span><span>Great</span></div>
+ <label class="chk"><input type="checkbox" data-k="${k}" data-f="share" ${a.share?'checked':''}> Share this section with the TG</label></div>`}).join('')+
+ `<div class="card" data-step="issue"><h3>Issue to present</h3><p class="mut" style="margin:0">The one thing you want the group's time on. Severity decides its slot in the agenda.</p>
+ <label for="i-title">Issue</label><input id="i-title" data-i="title" value="${esc(f.issue.title)}" placeholder="Co-founder wants to exit; buy-out valuation unclear">
+ <label for="i-sev">Severity</label><select id="i-sev" data-i="sev">${[1,2,3,4,5].map(n=>`<option value="${n}" ${+f.issue.sev===n?'selected':''}>${n} · ${SEV[n]}</option>`).join('')}</select>
+ <label for="i-ask">What do you need from the group?</label><textarea id="i-ask" data-i="ask" style="min-height:70px">${esc(f.issue.ask)}</textarea></div>`+
+ (goals.length?`<div class="card" data-step="goals"><h3>Goal check-in</h3>${goals.map(([gid,g])=>`<label for="g-${gid}">${esc(g.title)} (${esc(g.unit)}; start ${esc(g.start)}, target ${esc(g.target)})</label><input id="g-${gid}" type="number" inputmode="decimal" data-g="${gid}" value="${esc(f.gv[gid]??'')}">`).join('')}</div>`:`<p class="mut">Add yearly goals under Goals &amp; analytics and they will appear here each month.</p>`)+
+ `<p class="mut" id="saved"></p>`;
+ renderAI();renderSubmit();showStep();
+}
+const STEPN={business:'Business',personal:'Personal',family:'Family',issue:'Issue',goals:'Goals',review:'Review & submit'};
+let curStep='business';
+function stepList(){return['business','personal','family','issue',...(Object.keys(S.myGoals).length?['goals']:[]),'review']}
+function stepDone(s){const f=S.form;if(!f)return false;if(s==='review')return!!S.ci[S.me]?.[S.formYm];if(s==='issue')return!!f.issue.title;if(s==='goals')return Object.values(f.gv||{}).some(v=>v!=null);const a=f.sections[s];return!!a&&pts(a).some(p=>(p.t||'').trim())}
+function showStep(){const L=stepList();if(!L.includes(curStep))curStep=L[0];const i=L.indexOf(curStep);
+ $('#ciSteps').innerHTML=L.map(s=>`<button type="button" role="tab" aria-selected="${s===curStep}" class="${s===curStep?'on':''} ${stepDone(s)?'done':''}" data-st="${s}">${STEPN[s]}</button>`).join('');
+ document.querySelectorAll('#ciForm [data-step]').forEach(el=>el.classList.toggle('show',el.dataset.step===curStep));
+ $('#ciReview').classList.toggle('show',curStep==='review');
+ $('#stBack').style.display=i?'':'none';const nx=L[i+1];$('#stNext').style.display=nx?'':'none';if(nx)$('#stNext').textContent='Next: '+STEPN[nx];
+ $('#ciSteps .on')?.scrollIntoView({block:'nearest',inline:'center'})}
+function goStep(s){curStep=s;showStep();$('#ciTitle').scrollIntoView({block:'start'})}
+$('#ciSteps').addEventListener('click',e=>{const b=e.target.closest('[data-st]');if(b)goStep(b.dataset.st)});
+$('#stNext').addEventListener('click',()=>{const L=stepList();goStep(L[Math.min(L.length-1,L.indexOf(curStep)+1)])});
+$('#stBack').addEventListener('click',()=>{const L=stepList();goStep(L[Math.max(0,L.indexOf(curStep)-1)])});
+$('#ciForm').addEventListener('input',e=>{
+ const t=e.target,f=S.form;if(!f)return;
+ if(t.dataset.pf){const a=f.sections[t.dataset.k],p=pts(a)[+t.dataset.pi];if(!p)return;p[t.dataset.pf]=t.dataset.pf==='i'?+t.value:t.value;if(t.dataset.pf==='i'){const d=t.closest('.pt');d.classList.toggle('up',p.i>0);d.classList.toggle('dn',p.i<0)}sync(a)}
+ else if(t.dataset.k){const a=f.sections[t.dataset.k];if(t.dataset.f==='share')a.share=t.checked;else if(t.dataset.f==='pulse'){a.pulse=+t.value;$('#pv-'+t.dataset.k).textContent=t.value}else a[t.dataset.f]=t.value}
+ else if(t.dataset.i)f.issue[t.dataset.i]=t.dataset.i==='sev'?+t.value:t.value;
+ else if(t.dataset.g)f.gv[t.dataset.g]=t.value===''?null:+t.value;
+ else return;autosave();
+});
+$('#ciForm').addEventListener('click',e=>{const pb=e.target.closest('[data-pk]');if(pb&&S.form){const k=pb.dataset.pk,v=+pb.dataset.pv;S.form.sections[k].pulse=v;
+  pb.parentElement.querySelectorAll('button').forEach(x=>{const on=+x.dataset.pv===v;x.classList.toggle('on',on);x.setAttribute('aria-checked',on)});
+  const w=$('#pw-'+k);w.textContent=`${v} · ${pulseWord(v)}`;w.style.setProperty('--pc',pulseCol(v));$('#pv-'+k).textContent=v;autosave();return}
+ const b=e.target.closest('[data-addpt],[data-rmpt]');if(!b||!S.form)return;const k=b.dataset.addpt||b.dataset.rmpt,a=S.form.sections[k];
+ if(b.dataset.addpt){pts(a).push({t:'',n:'',i:0});drawPts(k);const ts=document.querySelectorAll(`#pts-${k} textarea`);ts[ts.length-1]?.focus()}else{pts(a).splice(+b.dataset.pi,1);drawPts(k)}sync(a);autosave()});
+$('#ciForm').addEventListener('change',e=>{if(e.target.dataset.pf==='i')return;if(e.target.type==='checkbox'||e.target.tagName==='SELECT')e.target.dispatchEvent(new Event('input',{bubbles:true}))});
+
+function checkinText(f,all){
+ let s='';AREAS.forEach(([k,l])=>{const a=f.sections[k];if(!all&&!a.share)return;s+=`${l.toUpperCase()} (pulse ${a.pulse}/10)\nFeeling: ${(a.feelings||[]).map(fLabel).join(', ')||'—'}\n${a.text||'—'}\nNumbers: ${a.nums||'—'}\n\n`});
+ s+=`ISSUE (severity ${f.issue.sev} ${SEV[f.issue.sev]}): ${f.issue.title||'—'}\nAsk: ${f.issue.ask||'—'}\n`;
+ const g=Object.entries(S.myGoals).map(([id,x])=>`${x.title}: ${f.gv[id]??'—'} ${x.unit} (start ${x.start}, target ${x.target})`);if(g.length)s+='\nGOALS\n'+g.join('\n');
+ return s;
+}
+let aiBusy=false;
+function renderAI(){
+ const c=$('#aiCard'),a=S.form?.ai;
+ let h=`<h3>Claude's review</h3>`;
+ if(!sample)h+=`<p class="mut">In-app review isn't available on your account here. Use your own free Claude instead: copy your check-in, open a new chat on claude.ai, paste, and read the score and tips.</p><button class="ghost" id="aiCopy">Copy check-in for Claude</button><p class="mut" id="aiCopyMsg" style="font-size:13px"></p>`;
+ else if(!a)h+=`<p class="mut">Ask Claude to score your check-in before you submit. Strong check-ins carry numbers, the impact on you, and a clear ask.</p>`;
+ else{h+=`<div class="row"><span class="score">${esc(a.overall)}</span><span class="mut">/10 overall${a.stale?'<br><b class="late">edited since review</b>':''}</span></div>`+
+  ['business','personal','family','issue'].map(k=>{const x=a.sections?.[k];if(!x)return'';return`<div style="margin-top:12px"><div class="row" style="justify-content:space-between"><b>${k[0].toUpperCase()+k.slice(1)}</b><span>${esc(x.score)}/10</span></div><div class="bar"><b style="width:${Math.max(0,Math.min(10,+x.score||0))*10}%"></b></div>${(x.missing||[]).length?`<ul class="tight mut">${x.missing.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`:''}${x.rewrite&&k!=='issue'?`<button class="ghost" data-use="${k}" style="margin-top:6px">Use suggested wording</button>`:''}</div>`}).join('')+
+  ((a.tips||[]).length?`<p style="margin:14px 0 4px"><b>To lift the score</b></p><ul class="tight">${a.tips.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'')}
+ h+=sample?`<button id="aiBtn" style="margin-top:12px" ${aiBusy?'disabled':''}>${aiBusy?'Reviewing…':a?'Review again':'Review my check-in'}</button><p class="mut" id="aiMsg"></p>`:'';
+ c.innerHTML=h;
+}
+$('#aiCard').addEventListener('click',async e=>{
+ if(e.target.id==='aiCopy'){AREAS.forEach(([k])=>sync(S.form.sections[k]));const t=`You are the check-in reviewer for a confidential ASCENT founders' Trust Group. Score my monthly check-in 1-10 overall and for Business, Personal, Family and Issue. A strong check-in has specific numbers, what changed and why, how it affected me, honesty about what is hard, and one clear ask. List what is missing in each part and suggest sharper wording using only facts I wrote. Keep it short.\n\n${checkinText(S.form,true)}`;navigator.clipboard?.writeText(t).then(()=>{$('#aiCopyMsg').textContent='Copied. Open claude.ai, start a new chat and paste.'},()=>{$('#aiCopyMsg').textContent='Copy failed.'});return}
+ if(e.target.dataset.use){const k=e.target.dataset.use,r=S.form.ai.sections[k].rewrite,a=S.form.sections[k];a.points=String(r).split('\n').map(l=>l.replace(/^[•↑↓\-\*]\s*/,'').trim()).filter(Boolean).map(t=>({t,n:'',i:0}));sync(a);drawPts(k);autosave();return}
+ if(e.target.id!=='aiBtn'||aiBusy)return;aiBusy=true;renderAI();
+ const prompt=`You are the check-in validator for a founders' Trust Group in the ASCENT peer-learning model (confidential, non-competing entrepreneurs who meet monthly). Members bring a Business, Personal and Family check-in about what happened this month and how it affected them, plus one issue for the group.
+Score this check-in for how much value it gives the group, 1-10 per part and overall. A high score needs: specific numbers (business: revenue, margin, cash, pipeline, headcount vs last month or plan; personal/family: concrete measures where natural), what changed and why, the emotional or decision impact on the founder (feelings named from the feeling wheel should be connected to what happened; flag feelings that don't match the story, or a hard month with no feeling named), honesty about what is hard, and an issue with a clear ask. Vague or generic text, missing numbers in Business, or no ask scores low. A section marked [kept private] is not shared; score it on its content anyway but do not penalise privacy.
+Each section is a list of points (↑ positive, ↓ negative, • neutral, with a number after —). For business, personal and family, give "rewrite": an improved version as one point per line, no bullets, in the member's own voice using ONLY facts they wrote, with [add: ...] placeholders where numbers or detail are missing. Never invent facts.
+Return JSON only: {"overall":n,"sections":{"business":{"score":n,"missing":["..."],"rewrite":"..."},"personal":{...},"family":{...},"issue":{"score":n,"missing":["..."]}},"tips":["up to 3 short tips"]}
+
+CHECK-IN:
+${AREAS.map(([k,l])=>{const a=S.form.sections[k];return`${l}${a.share?'':' [kept private]'} (pulse ${a.pulse}/10)\nFeelings (core/feeling/nuance): ${(a.feelings||[]).join(', ')||'(none)'}\nPoints:\n${a.text||'(empty)'}`}).join('\n\n')}
+
+Commitments from last meeting: ${myActions().map(a=>a.task).join('; ')||'(none)'} (if present, reward a check-in that reports progress on them).
+Issue (severity ${S.form.issue.sev}/5): ${S.form.issue.title||'(none)'}\nAsk: ${S.form.issue.ask||'(none)'}`;
+ try{const v=await sample.json(prompt,{modelTier:'default'});S.form.ai={...v,at:Date.now()};put(draftPath(S.formYm),JSON.parse(JSON.stringify(S.form))).catch(()=>{})}
+ catch(err){aiBusy=false;renderAI();$('#aiMsg').textContent=err?.code==='rate_limited'?'Claude is busy, try again in a minute.':err?.code==='not_granted'?'Claude access was not allowed for this page.':'Review failed. Try again.';return}
+ aiBusy=false;renderAI();renderSubmit();
+});
+
+let confirmLow=false;
+function renderSubmit(){
+ const c=$('#subCard');if(!S.form){c.innerHTML='';return}
+ const ym=S.formYm,dl=deadline(ym),mt=meetingFor(ym),now=Date.now(),a=S.form.ai,min=+S.cfg.minScore||0;
+ const late=now>dl,closed=now>mt.getTime()+6*3600e3;
+ let h=`<h3>Submit</h3><p class="mut" style="margin-top:0">${late?`<b class="late">The window closed ${fmtD(dl)}, ${fmtT(dl)}.</b> You can still submit, marked late.`:`Window closes in <b>${until(dl)}</b> so everyone can read check-ins and plan the agenda.`}</p>`;
+ if(mcp)h+=`<label class="chk"><input type="checkbox" id="drv" ${S.form.drive?'checked':''}> Also save a full copy to my Google Drive</label>`;
+ const need=!a||a.stale;const low=a&&!a.stale&&+a.overall<min;
+ if(need&&sample)h+=`<p class="mut">Get Claude's review first.</p>`;
+ if(low)h+=`<p class="late">Score ${esc(a.overall)} is below the group's bar of ${min}. ${confirmLow?'Press again to submit anyway; the score is shown to the group.':''}</p>`;
+ const mine=S.ci[S.me]?.[ym];if(mine)h+=`<div class="notice" style="margin:10px 0"><b>Your own copy.</b> ${S.mySet.sheetId?'Your Google Sheet picks this up at the next hourly sync.':'Connect your Google Sheet under Settings to keep every check-in in your own Drive.'}<div class="row" style="margin-top:8px"><button class="ghost" id="cpDoc">Copy check-in</button>${S.mySet.sheetUrl?`<a class="btn ghost" style="display:inline-flex;align-items:center;text-decoration:none;background:transparent;color:var(--teal)" href="${esc(S.mySet.sheetUrl)}" target="_blank" rel="noopener">Open my Sheet</a>`:''}</div></div>`;
+ h+=`<button id="subBtn" style="margin-top:8px" ${(need&&sample)||closed?'disabled':''}>${low&&confirmLow?'Submit below the bar':S.ci[S.me]?.[ym]?'Resubmit':'Submit check-in'}</button><p class="mut" id="subMsg">${esc(S.subMsg||'')}</p>`;
+ c.innerHTML=h;
+}
+$('#subCard').addEventListener('click',e=>{if(e.target.id!=='cpDoc')return;sync&&AREAS.forEach(([k])=>sync(S.form.sections[k]));const t=`${S.cfg.name} – ${ymLabel(S.formYm)} check-in (${new Date().toLocaleDateString('en-IN')})\n\n${checkinText(S.form,true)}\n\nClaude review: ${S.form.ai?.overall??'—'}/10\n────────────\n`;navigator.clipboard?.writeText(t).then(()=>e.target.textContent='Copied',()=>e.target.textContent='Copy failed')});
+$('#subCard').addEventListener('change',e=>{if(e.target.id==='drv'){S.form.drive=e.target.checked;autosave()}});
+$('#subCard').addEventListener('click',async e=>{
+ if(e.target.id!=='subBtn')return;
+ const f=S.form,ym=S.formYm,a=f.ai;{const has=AREAS.some(([k])=>pts(f.sections[k]).some(p=>(p.t||'').trim()));if(!has){toast('Add at least one point before submitting.','err');if(typeof showStep==='function')showStep('business');return}if(!confirmLow&&!await ask(S.ci[S.me]?.[ym]?'Resubmit your check-in?':'Submit your check-in?',`It is sealed until the meeting on ${fmtD(meetingFor(ym))}. You can resubmit until check-ins close${S.ci[S.me]?.[ym]?'; this replaces your earlier one':''}.`,S.ci[S.me]?.[ym]?'Resubmit':'Submit'))return}
+ if(a&&+a.overall<+S.cfg.minScore&&!confirmLow){confirmLow=true;renderSubmit();return}
+ confirmLow=false;e.target.disabled=true;$('#subMsg').textContent='Submitting…';
+ let copied=false;if(S.mySet.docUrl){try{AREAS.forEach(([k])=>sync(f.sections[k]));navigator.clipboard.writeText(`${S.cfg.name} – ${ymLabel(ym)} check-in (${new Date().toLocaleDateString('en-IN')})\n\n${checkinText(f,true)}\n\nClaude review: ${f.ai?.overall??'—'}/10\n────────────\n`).then(()=>{copied=true},()=>{})}catch(x){}}
+ const prev=S.ci[S.me]?.[ym],now=Date.now();
+ const sections={};AREAS.forEach(([k])=>{const s=f.sections[k];sync(s);sections[k]=s.share?{text:s.text,nums:s.nums,points:pts(s).filter(p=>p.t||p.n),pulse:s.pulse,feelings:s.feelings||[]}:{private:true}});
+ const gv={};Object.entries(S.myGoals).forEach(([id,g])=>{if(g.share&&f.gv[id]!=null)gv[id]=f.gv[id]});
+ const doc={ym,submittedAt:prev?.submittedAt||now,updatedAt:now,late:prev?prev.late:now>deadline(ym),sections,issue:{title:f.issue.title,sev:+f.issue.sev,ask:f.issue.ask},gv,ai:a?{overall:a.overall,business:a.sections?.business?.score,personal:a.sections?.personal?.score,family:a.sections?.family?.score,issue:a.sections?.issue?.score}:null};
+ try{
+  {const{ym:_y,submittedAt,updatedAt,late,...sec}=doc;const pub=S.meetings[ym]?.pub;if(!pub){$('#subMsg').textContent='This month is not open yet. Ask an admin to open the app once, then submit again. Your draft is safe.';e.target.disabled=false;return}
+   await put(`checkins/${S.me}/m/${ym}`,{ym,submittedAt,updatedAt,late,tl:await tlSeal(sec,pub)})}
+  await put(`data/users/${S.me}/lists/full/${ym}`,{ym,at:now,form:JSON.parse(JSON.stringify(f))});
+  let msg=`Submitted and sealed. The group can open it when the meeting starts on ${fmtD(meetingFor(ym))}.`+(S.mySet.sheetId?' Your Google Sheet updates within the hour.':'');
+  if(mcp&&f.drive){try{msg+=' '+await saveDrive(ym,f)}catch(err){msg+=' Drive copy failed: '+(err?.message||'connector not available')+'.'}}
+  S.subMsg=msg;$('#subMsg').textContent=msg;
+ }catch(err){$('#subMsg').textContent='Could not submit. Check that the owner has invited you to this page as a member who can contribute.';e.target.disabled=false}
+});
+async function saveDrive(ym,f){
+ const sp=`data/users/${S.me}/settings`;let st={};try{const s=await db.doc(sp).get();if(s.exists)st={...s.data()}}catch(e){}
+ if(!st.folderId){const r=await mcp.callTool('Google Drive','create_file',{title:`${S.cfg.name} – TG check-ins`,contentMimeType:'application/vnd.google-apps.folder'});st.folderId=r?.payload?.id;if(st.folderId){S.mySet={...S.mySet,...st};await put(sp,S.mySet)}}
+ const args={title:`${S.cfg.name} check-in – ${ymLabel(ym)}`,textContent:`${S.cfg.name} – ${ymLabel(ym)} check-in\nSubmitted ${new Date().toLocaleString('en-IN')}\n\n${checkinText(f,true)}\n\nClaude review: ${f.ai?.overall??'—'}/10`,contentMimeType:'text/plain'};
+ if(st.folderId)args.parentId=st.folderId;
+ await mcp.callTool('Google Drive','create_file',args);
+ return 'A private copy is in your Google Drive.';
+}
+
+/* ---------- guide ---------- */
+function renderGuide(){const ym=nextYm(),dl=deadline(ym),mt=meetingFor(ym);const set=(i,t)=>{const el=document.getElementById(i);if(el)el.textContent=t};
+ set('gDl',`${fmtD(dl)}, ${fmtT(dl)} · ${S.cfg.lockHours} h before`);set('gMt',`${fmtD(mt)}, ${fmtT(mt)}`);set('gRem',`${(S.cfg.remind||[7,3,2]).join(', ')} days before the deadline`)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)document.getElementById(b.dataset.go)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})});
+/* ---------- leaving & purge ---------- */
+function listOnce(path){return new Promise(res=>{let done=false,un=null;const fin=v=>{if(done)return;done=true;res(v);setTimeout(()=>{try{typeof un==='function'&&un()}catch(x){}},0)};
+ try{un=db.collection(path).onSnapshot(q=>{if(q.metadata?.fromCache)return;fin(q.docs.map(d=>d.id))},()=>fin([]))}catch(x){fin([])}setTimeout(()=>fin([]),8000)})}
+async function purgeShared(u){let n=0;for(const c of[`checkins/${u}/m`,`checkins/${u}/g`,`xch/${u}/p`,`xch/${u}/r`,`fac/${u}/r`,`fac/${u}/c`,`fac/${u}/rel`]){for(const id of await listOnce(c)){try{await del(`${c}/${id}`);n++}catch(x){}}}
+ try{await del('members/'+u);n++}catch(x){}return n}
+async function purgeSelf(){const u=S.me;let n=await purgeShared(u);
+ for(const c of[`data/users/${u}/lists/journal`,`data/users/${u}/lists/full`,`data/users/${u}/lists/goals`,`data/users/${u}/lists/invites`]){for(const id of await listOnce(c)){try{await del(`${c}/${id}`);n++}catch(x){}}}
+ for(const id of await listOnce(`data/users/${u}`)){try{await del(`data/users/${u}/${id}`);n++}catch(x){}}
+ try{await del('contacts/'+u);n++}catch(x){}return n}
+
+/* ---------- home ---------- */
+['hNext','hTiles','hWho','hPulse','hGoals','hMood','hFund','hX','meter','dlNote','permCard','lock'].forEach(id=>{const el=document.getElementById(id);if(el)Object.defineProperty(el,'_set',{set(v){if(this._h!==v){this.innerHTML=v;this._h=v}}})});
+function renderHome(){const ym=nextYm(),dl=deadline(ym),mt=meetingFor(ym),now=Date.now(),me=S.members[S.me],mine=S.ci[S.me]?.[ym];
+ $('#hHi').textContent=`Namaste${me?.name?', '+me.name.split(' ')[0]:S.myName?', '+S.myName.split(' ')[0]:''}`;
+ let t,p,a,href;
+ if(!me&&S.canWrite===false&&!S.admin){t='Your access is view-only';p=`You opened ${S.cfg.name} with a view-only share, so you can't request to join yet. Ask the person who invited you to share the page with you by email with permission to use it, not just view it.`;a='How it works';href='#guide'}
+ else if(!me){t=`Join ${S.cfg.name}`;p='Add your name and email, then request to join. An admin approves you.';a='Request to join';href='#setup'}
+ else if(!approved()){t='Waiting for approval';p='Your request has been sent. An admin approves you shortly; until then the group screens stay locked.';a='How it works';href='#guide'}
+ else if(!can('checkin_submit')){t='You are a viewer';p='Read the meeting board, exchange and notes. Viewers do not submit check-ins.';a='Open meeting board';href='#meeting'}
+ else if(now>=mt.getTime()-15*60e3&&now<mt.getTime()+6*3600e3){t='Meeting is on';p='Check-ins are open. See everyone\'s updates and the agenda.';a='Open meeting board';href='#meeting'}
+ else if(!mine){t=`Write your ${ymLabel(ym).split(' ')[0]} check-in`;p=now<dl?`Closes ${fmtD(dl)}, ${fmtT(dl)} · ${until(dl)} left`:`The deadline passed ${fmtD(dl)}. Submit now; it will be marked late.`;a=S.form&&stepDone('business')?'Continue my check-in':'Start my check-in';href='#checkin'}
+ else{t='You\'re checked in ✓';p=`Sealed until the meeting on ${fmtD(mt)}, ${fmtT(mt)}. You can still edit and resubmit.`;a='Review my check-in';href='#checkin'}
+ let nx=`<h3>${esc(t)}</h3><p>${esc(p)}</p><a class="btn" href="${href}">${esc(a)}</a>`;
+ {const acts=myActions();if(acts.length)nx+=`<div style="margin-top:14px"><b>Your action items from last meeting</b><ul class="tight">${acts.map(a=>`<li>${esc(a.task)}${a.due?` <span class="mut">(by ${esc(a.due)})</span>`:''}</li>`).join('')}</ul></div>`}
+$('#hNext')._set=nx;
+ {const un=!approved();$('#v-home').classList.toggle('unapp',un);if(un){['hTiles','hWho','hPulse','hGoals','hMood','hFund','hX'].forEach(id=>{const el=$('#'+id);if(el)el._set=''});return}}
+ const ids=active(),subN=ids.filter(id=>S.ci[id]?.[ym]).length,q=quarter(today());
+ const openNeeds=allPosts().filter(x=>x.kind==='need'&&x.status!=='done').length;
+ const paid=ledgerAll().filter(l=>l.kind==='contribution'&&l.uid===S.me&&l.q===q).reduce((s,l)=>s+ +l.amount,0),due=Math.max(0,S.cfg.quarterly-paid);
+ const days=Math.max(0,Math.ceil((mt-now)/864e5));
+ $('#hTiles')._set=[[`${subN}/${ids.length||0}`,'checked in','#meeting'],[days,days===1?'day to meeting':'days to meeting','#meeting'],[openNeeds,openNeeds===1?'open need':'open needs','#exchange'],(active().includes(S.me)?[myDue(q)>0?money(myDue(q)):'Paid',myDue(q)>0?`due ${pLabel(q)}`:`${pLabel(q)} dues`,'#discipline']:[money(S.cfg.quarterly),`contribution ${perWord()}`,'#discipline'])].map(([b,s,h])=>`<a class="tile" href="${h}"><b>${esc(b)}</b><span>${esc(s)}</span></a>`).join('');
+ // who's in
+ $('#hWho')._set=ids.length?`<div class="who">${ids.map(id=>{const c=S.ci[id]?.[ym];return`<span class="${c?(c.late?'lt':'on'):''}">${avi(id,20)}<i></i>${esc(name(id))}</span>`}).join('')}</div><p class="mut" style="font-size:13px;margin:10px 0 0">Green on time · amber late · grey not yet</p>`:'<p class="mut">No members yet.</p>';
+ // pulse
+ const fm=Object.keys(S.full).sort().pop(),ff=fm&&S.full[fm].form;

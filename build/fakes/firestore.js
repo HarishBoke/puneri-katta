@@ -41,10 +41,10 @@ export function persistentMultipleTabManager() { return {} }
 export function doc(fs, ...p) { const path = p.join('/'); if (p.length % 2) throw new Error('bad doc path ' + path); return { type: 'doc', path, id: p[p.length - 1] } }
 export function collection(fs, ...p) { const path = p.join('/'); if (!(p.length % 2)) throw new Error('bad coll path ' + path); return { type: 'coll', path } }
 const snap = r => ({ id: r.id, exists: () => r.path in store, data: () => JSON.parse(JSON.stringify(store[r.path])) });
-const qsnap = r => {
+const qsnap = (r, fc = false) => {
   const n = r.path.split('/').length + 1;
   const docs = Object.keys(store).filter(k => k.startsWith(r.path + '/') && k.split('/').length === n).map(k => snap({ path: k, id: k.split('/').pop() }));
-  return { metadata: { fromCache: false }, docs };
+  return { metadata: { fromCache: fc }, docs };
 };
 export async function getDoc(r) { if (!allowed(r.path, 'read', ctx(), false)) deny(r.path, 'get'); return snap(r) }
 export async function getDocs(r) {
@@ -59,11 +59,19 @@ export async function setDoc(r, d, o) {
   store[r.path] = o?.merge ? { ...(store[r.path] || {}), ...JSON.parse(JSON.stringify(d)) } : JSON.parse(JSON.stringify(d)); save();
 }
 export async function deleteDoc(r) { if (!allowed(r.path, 'delete', ctx())) deny(r.path, 'delete'); delete store[r.path]; save() }
-export function onSnapshot(r, next, err) {
+export function onSnapshot(r, next, err, err2) {
+  const opts = next && typeof next === 'object' ? next : null;
+  if (opts) { next = err; err = err2 }
   const c = ctx();
   const ok = r.type === 'doc' ? allowed(r.path, 'read', c, false) : allowed(r.path + '/__probe__', 'read', c, true);
   if (!ok) { setTimeout(() => { window.__fs.denied.push('listen ' + r.path); err && err(Object.assign(new Error('permission-denied'), { code: 'permission-denied' })) }); return () => {} }
+  // Like real Firestore with a device cache: the first result comes from the cache, and the
+  // "confirmed by the server" result only arrives if the listener asked for metadata changes.
+  const meta = !!opts?.includeMetadataChanges;
   const f = () => next(r.type === 'doc' ? snap(r) : qsnap(r));
-  subs.add(f); setTimeout(f, 0); return () => subs.delete(f);
+  subs.add(f);
+  setTimeout(() => next(r.type === 'doc' ? snap(r) : qsnap(r, true)), 0);
+  if (meta) setTimeout(f, 30);
+  return () => subs.delete(f);
 }
 export function writeBatch() { throw new Error('not used') }

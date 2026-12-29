@@ -32,6 +32,9 @@ const segs = p => String(p).split('/').filter(Boolean);
 const dref = p => { const s = segs(p); if (s.length % 2) throw new Error('Invalid document path: ' + p); return doc(fs, ...s) };
 const cref = p => { const s = segs(p); if (!(s.length % 2)) throw new Error('Invalid collection path: ' + p); return collection(fs, ...s) };
 const wrapDoc = s => ({ exists: s.exists(), id: s.id, data: () => (s.exists() ? JSON.parse(JSON.stringify(s.data())) : undefined) });
+// Also tell listeners when cached data is confirmed by the server, so the app
+// leaves its loading state on repeat visits (data first comes from the device cache).
+const LIVE = { includeMetadataChanges: true };
 const wrapQ = q => ({ metadata: { fromCache: !!q.metadata?.fromCache }, docs: q.docs.map(wrapDoc) });
 
 const db = Object.freeze({
@@ -44,7 +47,7 @@ const db = Object.freeze({
       get: async () => wrapDoc(await getDoc(r)),
       set: async d => setDoc(r, JSON.parse(JSON.stringify(d))),
       delete: async () => deleteDoc(r),
-      onSnapshot: (f, er) => onSnapshot(r, s => f(wrapDoc(s)), e => er && er(e)),
+      onSnapshot: (f, er) => onSnapshot(r, LIVE, s => f(wrapDoc(s)), e => er && er(e)),
     };
   },
   collection: p => {
@@ -53,7 +56,7 @@ const db = Object.freeze({
     }
     return {
       get: async () => wrapQ(await getDocs(r)),
-      onSnapshot: (f, er) => onSnapshot(r, q => f(wrapQ(q)), e => er && er(e)),
+      onSnapshot: (f, er) => onSnapshot(r, LIVE, q => f(wrapQ(q)), e => er && er(e)),
     };
   },
 });

@@ -29,7 +29,7 @@ R("status('Sign in to claude.ai to use the check-in board.')", "status('Please s
 
 # 3. invite link and text
 R("const link=S.cfg.appUrl||'https://claude.ai/artifact/JwAsWus8VocfMhHQujwkUN';",
-  "const link=location.origin+'/';")
+  "const link=location.origin.replace('.firebaseapp.com','.web.app')+'/';")  # always the main address
 R("2. Sign in to Claude with this email address: ${em}. It's free.\\n   Use this same Claude account on your phone AND your laptop. If you ever see \"you can't view this page\", you are signed in with a different account: tap your profile in Claude, sign out, and sign in again as ${em}.",
   "2. Sign in with this email address: ${em}. Tap \"Continue with Google\" if it is a Gmail or Google Workspace address, or ask for a sign-in link by email. No password or app needed.\\n   Use this same email on your phone AND your laptop. If the app says your email is not on the invite list, sign out and use ${em}.")
 R("<p class=\"mut\" style=\"font-size:13px;margin:8px 0 0\">Also add their email under Share on claude.ai so the link opens for them, and send the passphrase separately.",
@@ -55,8 +55,9 @@ R("Signed in to Claude as <b>${esc(S.myEmail)}</b>. Use this same Claude account
   "Signed in as <b>${esc(S.myEmail)}</b>. Use this same email on your phone and laptop; the link never changes. <button class=\"ghost sm\" id=\"fbOutBtn\" style=\"margin-left:6px\">Sign out</button></p>")
 
 # 7. removing access also removes them from the invite list
-R("if(e.target.dataset.revoke){const ru=e.target.dataset.revoke;",
-  "if(e.target.dataset.revoke){const ru=e.target.dataset.revoke;const _rem=S.contacts[ru]?.email;if(_rem)setTimeout(()=>window.FB.uninvite(_rem).catch(()=>{}),0);")
+#    (only after the admin confirms in the dialog; Cancel changes nothing)
+R("'Remove access',true))writeRoster(ru,{ok:false}).then(",
+  "'Remove access',true)&&(()=>{const _rem=S.contacts[ru]?.email;if(_rem)window.FB.uninvite(_rem).catch(()=>{});return true})())writeRoster(ru,{ok:false}).then(")
 
 # 8. "Save to my Google Sheet": each member's own check-ins in a Sheet in their own Drive.
 #    Uses Google's drive.file permission (the app can only see files it created). The data is

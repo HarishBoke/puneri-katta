@@ -200,7 +200,17 @@ async def main():
 
       print('DENIED darshan before removal:', await D.evaluate('window.__fs.denied'))
       # 9. remove access removes from the invite list
-      await group_tab(H); await H.wait_for_selector('[data-revoke="gD"]', timeout=8000); await H.click('[data-revoke="gD"]'); await H.wait_for_timeout(1800)
+      await group_tab(H); await H.wait_for_selector('[data-revoke="gD"]', timeout=8000)
+      ay = await H.evaluate('window.__autoYes'); await H.evaluate('window.__autoYes=false')
+      await H.click('[data-revoke="gD"]'); await H.wait_for_selector('.mdl [data-m="0"]', timeout=5000); await H.wait_for_timeout(600)
+      st = await H.evaluate("window.__fs.store")
+      ok('owner: Remove access does nothing until confirmed', 'allow/darshan@example.com' in st and (st.get('roster/gD') or {}).get('ok') is True)
+      await H.click('.mdl [data-m="0"]'); await H.wait_for_timeout(1200)
+      st = await H.evaluate("window.__fs.store")
+      ok('owner: Cancel keeps their access and invite', 'allow/darshan@example.com' in st and (st.get('roster/gD') or {}).get('ok') is True)
+      await H.evaluate('window.__autoYes=true'); await group_tab(H); await H.wait_for_selector('[data-revoke="gD"]', timeout=8000)
+      await H.click('[data-revoke="gD"]'); await H.wait_for_timeout(1800)
+      await H.evaluate(f'window.__autoYes={"true" if ay else "false"}')
       ok('owner: remove access also removes from invite list', 'allow/darshan@example.com' not in await H.evaluate("window.__fs.store"))
 
       # 10. Gemini switch

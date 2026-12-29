@@ -105,6 +105,39 @@ R("S.mySet.sheetId?' Your Google Sheet updates within the hour.':''",
 R("S.subMsg=msg;$('#subMsg').textContent=msg;",
   "S.subMsg=msg;$('#subMsg').textContent=msg;if(S.mySet.gsheetId)window.__gsAuto().then(ok=>{const t=ok?msg.replace(' Updating your Google Sheet\u2026',' Your Google Sheet is updated.'):msg.replace(' Updating your Google Sheet\u2026',' Tap \u201cUpdate my Sheet now\u201d in Settings to copy it to your Google Sheet.');S.subMsg=t;const el=$('#subMsg');if(el)el.textContent=t});")
 
+# 8b. Built-in check-in review: free and private (runs on the member's own device, nothing is sent).
+#     Scores each area and the issue out of 10 and says what is missing; below the group's bar it
+#     warns and lets them submit anyway. Gemini (if a group ever opts in) replaces it.
+R("let aiBusy=false;", r"""function localReview(f){const AN={business:'Business',personal:'Personal',family:'Family'},sec={},tips=[];const num=t=>/\d/.test(String(t||''));const wc=t=>String(t||'').trim().split(/\s+/).filter(Boolean).length;
+ for(const[k]of AREAS){const s=f.sections[k]||{};try{sync(s)}catch(x){}const P=pts(s).filter(p=>String(p.t||'').trim()||String(p.n||'').trim());const words=P.reduce((a,p)=>a+wc(p.t),0)+wc(s.text);const miss=[];let sc=0;
+  if(P.length)sc+=3;else miss.push('Add at least one point about what happened this month.');
+  if(P.some(p=>num(p.n)||num(p.t))||num(s.nums))sc+=2;else if(k!=='business'&&words>=20)sc+=2;else miss.push(k==='business'?'Add a number (revenue, cash, margin, hires) so the group sees the size of the change.':'Add a detail or a number that shows what changed.');
+  if(P.length&&P.every(p=>+p.i!==0))sc+=1;else if(P.length)miss.push('Mark each point as up, down or steady.');
+  if((s.feelings||[]).length)sc+=2;else miss.push('Pick how it felt on the feeling wheel.');
+  if(+s.pulse>0)sc+=1;else miss.push('Set your pulse (1\u201310).');
+  if(words>=12)sc+=1;else if(P.length)miss.push('Say what changed and why, in a sentence or two.');
+  sec[k]={score:sc,missing:miss}}
+ const is=f.issue||{},ask=String(is.ask||'').trim(),im=[];let sc=0;
+ if(String(is.title||'').trim())sc+=3;else im.push('Name the one issue you most want help with.');
+ if(ask)sc+=3;else im.push('Write a clear ask: what do you want from the group?');
+ if(ask&&(/\?/.test(ask)||/^(i need|need|help|looking|advice|how|what|which|should|can|could|introduc|connect|suggest|feedback|any)/i.test(ask)))sc+=2;else if(ask)im.push('Phrase the ask as a request, e.g. \u201cCan someone introduce me to\u2026\u201d or \u201cHow should I\u2026?\u201d');
+ if(+is.sev>0)sc+=1;
+ if(wc(ask)>=6)sc+=1;else if(ask)im.push('Add a little context to the ask so people know how to help.');
+ sec.issue={score:sc,missing:im};
+ const ks=['business','personal','family','issue'];const overall=Math.round(ks.reduce((a,k)=>a+sec[k].score,0)/4);
+ ks.forEach(k=>{if(sec[k].missing[0])tips.push((k==='issue'?'Issue':AN[k])+': '+sec[k].missing[0])});
+ return{overall,sections:sec,tips:tips.slice(0,4),local:true,at:Date.now()}}
+let aiBusy=false;""")
+R("function renderAI(){\n const c=$('#aiCard'),a=S.form?.ai;\n let h=`<h3>Claude's review</h3>`;",
+  "function renderAI(){\n if(!sample&&S.form)S.form.ai=localReview(S.form);const c=$('#aiCard'),a=S.form?.ai;\n let h=sample?`<h3>Claude's review</h3>`:`<h3>Check-in review</h3><p class=\"mut\" style=\"font-size:13px;margin-top:-4px\">Checked on your phone. Nothing is sent anywhere.</p>`;")
+R("""if(!sample)h+=`<p class="mut">In-app review isn't available on your account here. Use your own free Claude instead: copy your check-in, open a new chat on claude.ai, paste, and read the score and tips.</p><button class="ghost" id="aiCopy">Copy check-in for Claude</button><p class="mut" id="aiCopyMsg" style="font-size:13px"></p>`;\n else if(!a)""", "if(!a)")
+R("\n h+=sample?`<button id=\"aiBtn\"", "\n if(!sample)h+=`<p class=\"mut\" style=\"font-size:13px;margin:14px 0 6px\">Want deeper feedback? Copy your check-in and paste it into your own Claude.</p><button class=\"ghost\" id=\"aiCopy\">Copy check-in for Claude</button><p class=\"mut\" id=\"aiCopyMsg\" style=\"font-size:13px\"></p>`;\n h+=sample?`<button id=\"aiBtn\"")
+R("const c=$('#subCard');if(!S.form){c.innerHTML='';return}\n const ym=", "const c=$('#subCard');if(!S.form){c.innerHTML='';return}\n if(!sample)S.form.ai=localReview(S.form);const ym=")
+R("const f=S.form,ym=S.formYm,a=f.ai;{const has=", "if(!sample)S.form.ai=localReview(S.form);const f=S.form,ym=S.formYm,a=f.ai;{const has=")
+R(" $('#ciReview').classList.toggle('show',curStep==='review');", " $('#ciReview').classList.toggle('show',curStep==='review');if(curStep==='review'&&!sample&&S.form){try{renderAI();renderSubmit()}catch(x){}}")
+R("Claude review: ${f.ai?.overall??'\u2014'}/10", "Review score: ${f.ai?.overall??'\u2014'}/10", 3)
+R("Claude review: ${S.form.ai?.overall??'\u2014'}/10", "Review score: ${S.form.ai?.overall??'\u2014'}/10")
+
 # 9. in-app AI (Gemini) switch, off by default, with an honest privacy note
 R('<label for="c-url">', '''<div style="border-top:1px solid var(--rule);margin:14px 0 4px;padding-top:12px"><b>In-app check-in review (Gemini)</b><p class="mut" style="font-size:13px;margin:4px 0 8px">Scores check-ins inside the app using Google's free Gemini tier. On the free tier Google may use what is sent to improve its products, and people at Google may read it. Leave this off to keep check-ins private; members can still use "Copy check-in for Claude" with their own Claude.</p><label class="chk"><input type="checkbox" id="c-ai" ${c.aiOn?'checked':''}> Turn on in-app review with Gemini</label></div>
  <label for="c-url">''')

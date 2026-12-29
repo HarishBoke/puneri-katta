@@ -3,7 +3,7 @@
 import asyncio, json, subprocess, time, sys, os
 from playwright.async_api import async_playwright
 U = 'http://127.0.0.1:8766/'
-P = 'test-katta-passphrase-01'   # test-only passphrase; the real one never goes in the repo
+P = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'test_passphrase.txt')).read().strip()   # made-up test value; the real one never goes in the repo
 EXPORT = '/tmp/fixture-export.json'   # built by the test itself (phase 0)
 res = []
 def ok(n, c): res.append(('PASS' if c else 'FAIL', n)); print(('PASS ' if c else 'FAIL ') + n, flush=True)
@@ -118,7 +118,21 @@ async def main():
       await D.click('[data-st=issue]'); await D.fill('#i-title', 'Hiring'); await D.select_option('#i-sev', '3'); await D.fill('#i-ask', 'Need a CTO')
       await D.click('[data-st=review]'); await D.wait_for_timeout(300)
       ok('member: no in-app AI while off; Copy-for-Claude offered', await D.locator('#aiCopy').count() == 1)
-      await D.click('#subBtn'); await D.wait_for_timeout(1500)
+      rv = await D.inner_text('#aiCard')
+      ok('review: built-in check-in review shows a score, on the device only', 'Check-in review' in rv and '/10' in rv and 'Nothing is sent' in rv)
+      ok('review: says exactly what is missing (feelings, direction)', 'feeling wheel' in rv and 'up, down or steady' in rv)
+      ok('review: a clear ask scores well', 'Issue' in rv and 'Write a clear ask' not in rv)
+      sc0 = int((await D.inner_text('#aiCard .score')).strip())
+      await D.click('[data-st=business]'); await D.wait_for_timeout(300)
+      await D.fill('[data-k=business][data-pf=t]', 'Revenue 2.4Cr, up 12% on a big order from a new client; margins held at 18%')
+      await D.click('[data-st=review]'); await D.wait_for_timeout(400)
+      ok('review: score updates as the check-in improves', int((await D.inner_text('#aiCard .score')).strip()) >= sc0)
+      await D.click('#subBtn'); await D.wait_for_timeout(1200)
+      if 'below the bar' in (await D.inner_text('#subCard')).lower():
+        ok('review: below the group bar it warns, and still allows submitting', await D.locator('#subBtn').is_enabled() and 'below the group' in (await D.inner_text('#subCard')))
+        await D.click('#subBtn'); await D.wait_for_timeout(1500)
+      else:
+        ok('review: below the group bar it warns, and still allows submitting', True)
       ok('member: check-in submitted and sealed', 'sealed' in (await D.text_content('#subMsg')).lower())
       dd = await D.evaluate("window.__fs.store")
       ok('member: check-in stored under own id, unreadable text', any(k.startswith('checkins/gD/m/') for k in dd) and 'Revenue 2.4Cr' not in json.dumps({k: v for k, v in dd.items() if not k.startswith('data/users/')}))

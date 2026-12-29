@@ -142,6 +142,44 @@ async def main():
       ok('reminders: turning off removes the device address', not any(k.startswith('fcm/gD/t/') for k in await D.evaluate("window.__fs.store")))
       await D.click('#fbPushOn'); await D.wait_for_timeout(1500)
 
+      # 6c. "Save to my Google Sheet": the member's own check-ins go to a Sheet in their own Drive
+      gs = {'sheets': {}, 'calls': [], 'auth': set()}
+      async def fake_sheets(route):
+        rq = route.request; u = rq.url.split('/v4/spreadsheets', 1)[1]; gs['calls'].append(rq.method + ' ' + u.split('?')[0]); gs['auth'].add(rq.headers.get('authorization', ''))
+        body = json.loads(rq.post_data or '{}') if rq.method == 'POST' else {}
+        if rq.method == 'POST' and u == '':
+          sid = 'ss' + str(len(gs['sheets']) + 1); gs['sheets'][sid] = {'title': body['properties']['title'], 'tabs': [x['properties']['title'] for x in body['sheets']], 'data': {}}
+          return await route.fulfill(json={'spreadsheetId': sid, 'spreadsheetUrl': 'https://docs.google.com/spreadsheets/d/' + sid})
+        sid = u.strip('/').split('/')[0].split(':')[0].split('?')[0]
+        if sid not in gs['sheets']: return await route.fulfill(status=404, json={'error': {'code': 404}})
+        if u.endswith('values:batchClear'): gs['sheets'][sid]['data'] = {}
+        if u.endswith('values:batchUpdate'):
+          for d in body['data']: gs['sheets'][sid]['data'][d['range'].split('!')[0].strip("'")] = d['values']
+        return await route.fulfill(json={'spreadsheetId': sid})
+      await D.route('https://sheets.googleapis.com/**', fake_sheets)
+      gis = "window.__PK_FAKE_GIS={initTokenClient:o=>{window.__gisOpts={client_id:o.client_id,scope:o.scope};return{requestAccessToken:()=>setTimeout(()=>o.callback(window.__gisCancel?{}:{access_token:'tok-1',expires_in:3600}),20)}}}"
+      await D.goto(U + '#guide'); await D.goto(U + '#setup'); await D.wait_for_timeout(1500); await D.evaluate(gis)
+      ok('sheet: Settings offers Create my Google Sheet', await D.locator('#gsSync').count() == 1 and 'own' in await D.inner_text('#profCard'))
+      await D.evaluate('window.__gisCancel=true'); await D.click('#gsSync'); await D.wait_for_timeout(800)
+      ok('sheet: cancelling Google sign-in changes nothing', 'cancelled' in await D.inner_text('#gsMsg') and not gs['sheets'])
+      await D.evaluate('window.__gisCancel=false'); await D.click('#gsSync'); await D.wait_for_timeout(2500)
+      opts = await D.evaluate('window.__gisOpts||{}')
+      ok('sheet: asks Google only for files this app creates (drive.file)', opts.get('scope') == 'https://www.googleapis.com/auth/drive.file' and opts.get('client_id', '').endswith('.apps.googleusercontent.com'))
+      sh = gs['sheets'].get('ss1', {})
+      ok('sheet: creates "Puneri Katta – my check-ins" in the member\'s Drive', sh.get('title', '').startswith('Puneri Katta') and sh.get('tabs') == ['Check-ins', 'Points', 'Goals', 'Goal values'])
+      ci = sh.get('data', {}).get('Check-ins', []); pts = sh.get('data', {}).get('Points', [])
+      ok('sheet: the submitted check-in is written (issue, severity, ask)', len(ci) == 2 and ci[1][11] == 'Hiring' and str(ci[1][12]) == '3' and ci[1][13] == 'Need a CTO')
+      ok('sheet: points are written with area and direction', any(r[1] == 'Business' and 'Revenue 2.4Cr' in r[3] for r in pts[1:]))
+      ok('sheet: every call uses the member\'s own Google token', gs['auth'] == {'Bearer tok-1'})
+      sett = (await D.evaluate("window.__fs.store['data/users/gD/settings']||{}"))
+      ok('sheet: Sheet id saved only in the member\'s private space', sett.get('gsheetId') == 'ss1' and not any('ss1' in json.dumps(v) for k, v in (await D.evaluate("window.__fs.store")).items() if not k.startswith('data/users/gD')))
+      await D.wait_for_timeout(500)
+      ok('sheet: Settings links to the Sheet', await D.locator('a[href*="/spreadsheets/d/ss1"]').count() >= 1)
+      n0 = len(gs['calls']); await D.click('#gsSync'); await D.wait_for_timeout(1500)
+      ok('sheet: updating again reuses the same Sheet (no duplicates)', len(gs['sheets']) == 1 and len(gs['calls']) > n0)
+      await D.click('#gsOff'); await D.wait_for_timeout(1200)
+      ok('sheet: Stop updating forgets the Sheet', 'gsheetId' not in (await D.evaluate("window.__fs.store['data/users/gD/settings']||{}")) and await D.locator('#gsSync').count() == 1)
+
       # 7. rules: a member cannot do admin things, even from the browser console
       async def forced(pg, js):
         return await pg.evaluate("(async()=>{try{const db=await claude.use('db');" + js + ";return 'allowed'}catch(e){return e.code||e.message}})()")

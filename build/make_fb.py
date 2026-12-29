@@ -58,10 +58,51 @@ R("Signed in to Claude as <b>${esc(S.myEmail)}</b>. Use this same Claude account
 R("if(e.target.dataset.revoke){const ru=e.target.dataset.revoke;",
   "if(e.target.dataset.revoke){const ru=e.target.dataset.revoke;const _rem=S.contacts[ru]?.email;if(_rem)setTimeout(()=>window.FB.uninvite(_rem).catch(()=>{}),0);")
 
-# 8. Sheet sync arrives in the next update of this build
-R("function sheetSetupHTML(){",
-  "function sheetSetupHTML(){return '<p class=\"mut\" style=\"font-size:14px\">Automatic sync with your own Google Sheet comes in the next update of the new app. Everything you save here is kept safely meanwhile.</p>';\nfunction _oldSheetSetupHTML(){")
-s = s.replace("function _oldSheetSetupHTML(){", "}\nfunction _oldSheetSetupHTML(){", 1)  # close the new function
+# 8. "Save to my Google Sheet": each member's own check-ins in a Sheet in their own Drive.
+#    Uses Google's drive.file permission (the app can only see files it created). The data is
+#    written from the member's own device; nothing passes through any server of ours.
+R("function sheetSetupHTML(){", r"""const GS_TABS=['Check-ins','Points','Goals','Goal values'];
+function gsRows(){const AR=['business','personal','family'],AN={business:'Business',personal:'Personal',family:'Family'};
+ const fl=v=>Array.isArray(v)?v.map(x=>String(x).split('/').pop()).join(', '):'';
+ const ci=[['Month','Submitted','Business pulse','Business feelings','Business notes','Personal pulse','Personal feelings','Personal notes','Family pulse','Family feelings','Family notes','Issue','Severity','Ask','Private areas']];
+ const pts=[['Month','Area','Impact','Point','Number']],gv=[['Month','Goal','Value']];
+ const months=Object.keys(S.full||{}).sort().reverse();
+ for(const ym of months){const r=S.full[ym]||{},f=r.form||{},sec=f.sections||{};const row=[ym,r.at?new Date(r.at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):''];
+  for(const a of AR){const x=sec[a]||{};row.push(x.pulse??'',fl(x.feelings),[x.text,x.nums].filter(Boolean).join(' | '));
+   for(const p of(x.points||[]))if(p&&(p.t||p.n))pts.push([ym,AN[a],p.i>0?'\u2191':p.i<0?'\u2193':'\u2022',p.t||'',p.n||''])}
+  const is=f.issue||{};row.push(is.title||'',is.sev??'',is.ask||'',AR.filter(a=>sec[a]&&sec[a].share===false).map(a=>AN[a]).join(', '));ci.push(row);
+  for(const[gid,v]of Object.entries(f.gv||{})){const g=(S.myGoals||{})[gid];gv.push([ym,g?.title||gid,v])}}
+ const gl=[['Goal','Area','Unit','Start','Target','Shared with group','Year']];
+ for(const g of Object.values(S.myGoals||{}))gl.push([g.title||'',AN[g.area]||g.area||'',g.unit||'',g.start??'',g.target??'',g.share?'Yes':'No',g.year||'']);
+ return{'Check-ins':ci,'Points':pts,'Goals':gl,'Goal values':gv}}
+async function gsApi(tok,method,url,body){const r=await fetch('https://sheets.googleapis.com/v4/spreadsheets'+url,{method,headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ if(!r.ok){const e=new Error('Google Sheets said '+r.status);e.status=r.status;throw e}return r.json()}
+async function gsSync(interactive){const tok=await window.FB.googleToken(interactive);if(!tok)return'';let id=S.mySet?.gsheetId;
+ if(id){try{await gsApi(tok,'GET','/'+id+'?fields=spreadsheetId')}catch(e){if(e.status===404||e.status===403)id=null;else throw e}}
+ if(!id){const c=await gsApi(tok,'POST','',{properties:{title:'Puneri Katta \u2013 my check-ins'},sheets:GS_TABS.map(t=>({properties:{title:t,gridProperties:{frozenRowCount:1}}}))});id=c.spreadsheetId;
+  S.mySet={...(S.mySet||{}),gsheetId:id};await put(`data/users/${S.me}/settings`,S.mySet)}
+ const rows=gsRows();await gsApi(tok,'POST','/'+id+'/values:batchClear',{ranges:GS_TABS.map(t=>`'${t}'`)});
+ await gsApi(tok,'POST','/'+id+'/values:batchUpdate',{valueInputOption:'RAW',data:GS_TABS.map(t=>({range:`'${t}'!A1`,values:rows[t]}))});
+ S.mySet={...S.mySet,gsheetAt:Date.now()};put(`data/users/${S.me}/settings`,S.mySet).catch(()=>{});return id}
+function gsUrl(){return S.mySet?.gsheetId?`https://docs.google.com/spreadsheets/d/${S.mySet.gsheetId}/edit`:''}
+document.addEventListener('click',async e=>{const id=e.target&&e.target.id;if(id!=='gsSync'&&id!=='gsOff')return;const m=$('#gsMsg');
+ if(id==='gsOff'){if(!await ask('Stop updating your Google Sheet?','The Sheet stays in your Drive. Delete it there if you want it gone.','Stop updating'))return;
+  const x={...S.mySet};delete x.gsheetId;delete x.gsheetAt;S.mySet=x;try{await put(`data/users/${S.me}/settings`,x);toast('Your Google Sheet will no longer be updated','info');render()}catch(err){m.textContent='Could not save. Try again.'}return}
+ e.target.disabled=true;m.textContent='Opening Google\u2026';
+ try{const sid=await gsSync(true);if(!sid){m.textContent='Google sign-in was cancelled. Nothing changed.';e.target.disabled=false;return}
+  m.innerHTML=`Done. <a href="${gsUrl()}" target="_blank" rel="noopener">Open my Google Sheet</a>`;toast('Your Google Sheet is up to date','ok');setTimeout(render,50)}
+ catch(err){m.textContent='Could not update your Sheet: '+(err?.message||err)+'. Your check-ins are safe in the app; try again.';e.target.disabled=false}});
+window.__gsAuto=async()=>{if(!S.mySet?.gsheetId||!window.FB?.hasGoogleToken?.())return false;try{await gsSync(false);return true}catch(e){return false}};
+function sheetSetupHTML(){const id=S.mySet?.gsheetId,at=S.mySet?.gsheetAt;
+ if(!id)return`<p class="mut" style="font-size:14px;margin:0 0 8px">Keep a private copy of every check-in you submit in a Google Sheet in <b>your own</b> Drive. Only you can open it. The app can reach only this one file, never the rest of your Drive.</p><button id="gsSync">Create my Google Sheet</button><span id="gsMsg" role="status" class="mut" style="display:block;font-size:13px;margin-top:6px"></span>`;
+ return`<p style="font-size:14px;margin:0 0 8px"><a href="${gsUrl()}" target="_blank" rel="noopener"><b>Open my Google Sheet</b></a>${at?` <span class="mut">\u00b7 updated ${new Date(at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}</span>`:''}</p><button id="gsSync" class="sm">Update my Sheet now</button> <button id="gsOff" class="ghost sm">Stop updating</button><span id="gsMsg" role="status" class="mut" style="display:block;font-size:13px;margin-top:6px"></span>`}
+function _oldSheetSetupHTML(){""")
+R("Your own data (check-ins, goals, journal) syncs both ways with a Google Sheet in your Drive. Group data stays in the app.",
+  "Your own check-ins and goals, in a Sheet in your own Google Drive. Group data stays in the app.")
+R("S.mySet.sheetId?' Your Google Sheet updates within the hour.':''",
+  "S.mySet.gsheetId?' Updating your Google Sheet\u2026':''")
+R("S.subMsg=msg;$('#subMsg').textContent=msg;",
+  "S.subMsg=msg;$('#subMsg').textContent=msg;if(S.mySet.gsheetId)window.__gsAuto().then(ok=>{const t=ok?msg.replace(' Updating your Google Sheet\u2026',' Your Google Sheet is updated.'):msg.replace(' Updating your Google Sheet\u2026',' Tap \u201cUpdate my Sheet now\u201d in Settings to copy it to your Google Sheet.');S.subMsg=t;const el=$('#subMsg');if(el)el.textContent=t});")
 
 # 9. in-app AI (Gemini) switch, off by default, with an honest privacy note
 R('<label for="c-url">', '''<div style="border-top:1px solid var(--rule);margin:14px 0 4px;padding-top:12px"><b>In-app check-in review (Gemini)</b><p class="mut" style="font-size:13px;margin:4px 0 8px">Scores check-ins inside the app using Google's free Gemini tier. On the free tier Google may use what is sent to improve its products, and people at Google may read it. Leave this off to keep check-ins private; members can still use "Copy check-in for Claude" with their own Claude.</p><label class="chk"><input type="checkbox" id="c-ai" ${c.aiOn?'checked':''}> Turn on in-app review with Gemini</label></div>

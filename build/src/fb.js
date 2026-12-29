@@ -123,6 +123,39 @@ async function pushState() {
   let on = false; try { on = localStorage.getItem('pk:push') === me?.id } catch (e) {}
   return { state: Notification.permission === 'granted' && on ? 'on' : 'off' };
 }
+
+// Google sign-in for the member's own Google Sheet (drive.file: only files this app creates).
+// The token stays in this tab's memory for about an hour and is never saved anywhere.
+const GOOGLE_CLIENT_ID = '997457923916-9gk7d3ouvhfge7ei8cearvv0ai461ta4.apps.googleusercontent.com';
+const SHEET_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+let gTok = null, gExp = 0, gisReady = null;
+function loadGIS() {
+  if (window.__PK_FAKE_GIS) return Promise.resolve(window.__PK_FAKE_GIS);
+  if (window.google?.accounts?.oauth2) return Promise.resolve(window.google.accounts.oauth2);
+  if (!gisReady) gisReady = new Promise((res, rej) => {
+    const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+    sc.onload = () => window.google?.accounts?.oauth2 ? res(window.google.accounts.oauth2) : rej(new Error('Google sign-in did not load'));
+    sc.onerror = () => { gisReady = null; rej(new Error('Could not reach Google. Check your connection.')) };
+    document.head.appendChild(sc);
+  });
+  return gisReady;
+}
+function hasGoogleToken() { return !!gTok && Date.now() < gExp - 60000 }
+// interactive=true may show Google's window (must follow a tap); false returns '' if no token is ready.
+async function googleToken(interactive) {
+  if (hasGoogleToken()) return gTok;
+  if (!interactive) return '';
+  const oauth2 = await loadGIS();
+  return new Promise((res, rej) => {
+    const tc = oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID, scope: SHEET_SCOPE, hint: me?.email || '', prompt: '',
+      callback: r => { if (r && r.access_token) { gTok = r.access_token; gExp = Date.now() + (Number(r.expires_in) || 3600) * 1000; res(gTok) } else res('') },
+      error_callback: e => { if (e && (e.type === 'popup_closed' || e.type === 'popup_failed_to_open')) res(''); else rej(new Error(e?.message || 'Google sign-in failed')) }
+    });
+    tc.requestAccessToken({ prompt: '', login_hint: me?.email || '' });
+  });
+}
+
 async function enablePush() {
   const st = await pushState(); if (st.state === 'ios-install' || st.state === 'unsupported' || st.state === 'blocked') return st;
   const perm = await Notification.requestPermission(); if (perm !== 'granted') return { state: perm === 'denied' ? 'blocked' : 'off' };
@@ -262,7 +295,7 @@ async function start() {
 }
 
 if (!window.claude) {
-  window.FB = { invite, uninvite, listInvites, importOld, pushState, enablePush, disablePush, isIOS, isStandalone, signOut: () => signOut(auth), get email() { return me?.email || '' }, ownerEmail: OWNER_EMAIL };
+  window.FB = { invite, uninvite, listInvites, importOld, pushState, enablePush, disablePush, isIOS, isStandalone, googleToken, hasGoogleToken, signOut: () => signOut(auth), get email() { return me?.email || '' }, ownerEmail: OWNER_EMAIL };
   window.claude = Object.freeze({ use: name => useCap(name) });
   const go = () => start().catch(e => { gate(`${msg('')}`); $('#fbMsg').textContent = 'Could not start: ' + e.message });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();

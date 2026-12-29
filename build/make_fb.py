@@ -138,6 +138,46 @@ R(" $('#ciReview').classList.toggle('show',curStep==='review');", " $('#ciReview
 R("Claude review: ${f.ai?.overall??'\u2014'}/10", "Review score: ${f.ai?.overall??'\u2014'}/10", 3)
 R("Claude review: ${S.form.ai?.overall??'\u2014'}/10", "Review score: ${S.form.ai?.overall??'\u2014'}/10")
 
+# 8c. Voice check-in: real speech to text (Whisper on the phone, or the browser's instant speech),
+#     then sort the transcript into Business / Personal / Family / Issue on the phone for review.
+R("'Records here. English or Hindi-English mix is fine.'",
+  "(window.FB?.sttEngine?.()==='browser'?'Instant voice: words appear as you speak.':'Private: transcribed on your phone. English or Hindi-English mix is fine.')")
+R("esc(micCap())}</span></div>", r"""esc(micCap())}</span></div>
+ ${dict&&window.FB?.sttEngines?(()=>{const av=window.FB.sttEngines(),e=window.FB.sttEngine();return`<div class="row" style="gap:8px;align-items:center;margin-top:8px"><label for="vcEng" class="mut" style="margin:0;font-size:13px">Voice</label><select id="vcEng" style="width:auto;min-height:34px;font-size:13px;padding:4px 8px">${av.whisper?`<option value="whisper" ${e!=='browser'?'selected':''}>Private (on this phone)</option>`:''}${av.browser?`<option value="browser" ${e==='browser'||!av.whisper?'selected':''}>Instant (browser)</option>`:''}</select></div><p class="mut" style="font-size:12px;margin:4px 0 0">${e==='browser'||!av.whisper?'Instant voice sends your audio to Google (Chrome) or Apple (Safari) to turn it into text.':'Your voice never leaves this phone. The first time, a private voice model (about 75 MB) downloads once; use Wi-Fi.'}</p>`})():''}""")
+R("Claude turns it into your check-in and asks about anything missing. You review before submitting.",
+  "${sample?'Claude turns it into your check-in and asks about anything missing.':'The app sorts it into Business, Personal, Family and your issue, right on your phone.'} You review before submitting.")
+R("<div class=\"acts\">${sample?`<button id=\"vcGo\"", "<div class=\"acts\">${!sample?`<button id=\"vcSort\">Sort into my check-in</button>`:''}${sample?`<button id=\"vcGo\"")
+R("if(id==='vcGo'){vcExtract();return}", "if(id==='vcGo'){vcExtract();return}if(id==='vcSort'){vcLocal();return}")
+R("function vcApply(r){", r"""const VFEEL=[[/\b(overwhelm\w*)/i,'Bad/Stressed/Overwhelmed'],[/\b(stress\w*|pressure[d]?)\b/i,'Bad/Stressed'],[/\b(tired|exhausted|sleeping badly|no sleep|sleepless)\b/i,'Bad/Tired'],[/\b(busy|rushed|hectic)\b/i,'Bad/Busy'],[/\b(bored)\b/i,'Bad/Bored'],
+ [/\b(worr\w*)\b/i,'Fearful/Anxious/Worried'],[/\b(anxious|anxiety)\b/i,'Fearful/Anxious'],[/\b(nervous)\b/i,'Fearful/Threatened/Nervous'],[/\b(scared|afraid|fear)\b/i,'Fearful/Scared'],[/\b(insecure)\b/i,'Fearful/Insecure'],
+ [/\b(frustrat\w*|annoyed|irritated)\b/i,'Angry/Frustrated'],[/\b(angry|furious|mad at)\b/i,'Angry/Mad'],[/\b(let down|betrayed)\b/i,'Angry/Let down'],[/\b(disappoint\w*)\b/i,'Disgusted/Disappointed'],
+ [/\b(sad|unhappy|low)\b/i,'Sad'],[/\b(lonely|alone)\b/i,'Sad/Lonely'],[/\b(guilty)\b/i,'Sad/Guilty'],[/\b(hurt)\b/i,'Sad/Hurt'],
+ [/\b(happy|joy\w*|delighted)\b/i,'Happy/Content/Joyful'],[/\b(proud)\b/i,'Happy/Proud'],[/\b(confident)\b/i,'Happy/Proud/Confident'],[/\b(hopeful|optimistic)\b/i,'Happy/Optimistic/Hopeful'],[/\b(grateful|thankful)\b/i,'Happy/Peaceful/Thankful'],[/\b(calm|peaceful|relaxed)\b/i,'Happy/Peaceful'],
+ [/\b(excited|thrilled)\b/i,'Surprised/Excited'],[/\b(confused|unsure)\b/i,'Surprised/Confused'],[/\b(shocked)\b/i,'Surprised/Startled/Shocked']];
+const VKW={business:/\b(business|revenue|sales|clients?|customers?|orders?|team|hir(?:e|es|ed|ing)|employees?|staff|cash|margins?|profits?|loss|pipeline|deals?|company|products?|market|investors?|funding|lakhs?|lacs?|crores?|cr|distributors?|vendors?|office|launch\w*|growth|costs?|gst|tax|bank|loan|work|startup|turnover|ebitda|payroll|plant|factory|project)\b|\u20b9/gi,
+ personal:/\b(health|sleep\w*|gym|exercise|weight|stress\w*|anxious|tired|energy|meditat\w*|reading|books?|travel\w*|personally|myself|mind|mood|burnout|doctor|diet|walk\w*|running|yoga|personal|me time|hobby)\b/gi,
+ family:/\b(family|wife|husband|kids?|sons?|daughters?|child|children|parents|mother|father|mom|dad|home|marriage|brother|sister|in-laws|wedding|school|baby|exams?)\b/gi};
+const VASK=/\b(i need|need (?:help|advice|some|a|an|someone|to figure)|advice|looking for|how (?:do|should|can) i|should i|can (?:someone|anyone)|anyone (?:know|suggest|recommend)|suggest|recommend|introduc\w*|intro to|connect me|my ask|help me|want help|would love help)\b/i;
+function localSort(text){const out={sections:{business:{points:[],feelings:[]},personal:{points:[],feelings:[]},family:{points:[],feelings:[]}},issue:{}};
+ const parts=String(text||'').replace(/\s+/g,' ').replace(/([.!?;])\s+/g,'$1\n').split('\n').flatMap(x=>x.split(/\s+(?=(?:business|at work|work-wise|personally|on the personal side|my health|family|at home|my issue|the issue|my ask|i need|i want help|can someone|can anyone)\b)/i)).map(x=>x.trim().replace(/^(and|also|but|so)\s+/i,'')).filter(x=>x.replace(/[^a-z0-9]/gi,'').length>3);
+ let last='business';const asks=[];
+ for(const p of parts){if(VASK.test(p)){asks.push(p);continue}
+  const sc={};for(const k of Object.keys(VKW))sc[k]=(p.match(VKW[k])||[]).length;let area=Object.keys(sc).sort((a,b)=>sc[b]-sc[a])[0];if(!sc[area])area=last;last=area;
+  const up=(p.match(/\b(up|grew|grow\w*|increas\w*|better|improv\w*|won|gain\w*|higher|more|record|best|great|good|fine|profit\w*|closed|signed|hired)\b/gi)||[]).length,dn=(p.match(/\b(down|lost|los(?:e|ing)|drop\w*|fell|declin\w*|worse|bad|badly|struggl\w*|lower|less|worr\w*|delay\w*|churn\w*|missed|stress\w*|tired|sick|ill)\b/gi)||[]).length;
+  const nm=(p.match(/(\u20b9\s?|rs\.?\s?)?\d[\d,]*(\.\d+)?\s?(%|percent|lakhs?|lacs?|crores?|cr|k|people|clients?|orders?|kg|hours?|days?)?/i)||[''])[0].trim();
+  const sec=out.sections[area];sec.points.push({t:p.slice(0,400),n:nm.slice(0,60),i:dn>up?-1:up>dn?1:0});
+  for(const[re,f]of VFEEL)if(re.test(p)&&!sec.feelings.includes(f))sec.feelings.push(f)}
+ if(asks.length){const a=asks[0],title=a.replace(/^(my ask is|my issue is|the issue is|i need (?:some )?(?:advice|help|inputs?) (?:on|with|about|for)|i need to|i need|i want help (?:on|with)|can (?:someone|anyone) help me (?:with|on)?|looking for)\s*/i,'').replace(/[.?!]+$/,'');
+  out.issue={title:(title.charAt(0).toUpperCase()+title.slice(1)).slice(0,120),sev:3,ask:asks.join(' ').slice(0,300)}}
+ return out}
+function vcLocal(){const t=($('#vcT')?.value||'').trim();if(!t){S.vc.msg='';return fieldErr('#vcT','Say or type your month first.')}S.vc.text=t;
+ const r=localSort(t);const ex=S.form?.issue||{};if(String(ex.title||'').trim()&&r.issue.title){const add=r.issue.ask&&!String(ex.ask||'').includes(r.issue.ask)?r.issue.ask:'';r.issue={title:ex.title,sev:ex.sev||3,ask:[String(ex.ask||'').trim(),add].filter(Boolean).join(' ').slice(0,300)}}const n=vcApply(r);
+ const c=k=>(r.sections[k]?.points||[]).length,AN={business:'Business',personal:'Personal',family:'Family'};
+ const sum=['business','personal','family'].filter(k=>c(k)).map(k=>`${AN[k]} ${c(k)}`).concat(r.issue?.title?['your issue']:[]).join(', ');
+ S.vc.done=true;S.vc.msg=n||r.issue?.title?` Sorted on your phone: ${sum}. Check each step and move anything that landed in the wrong place, then review and submit.`:' Nothing new to add from that. Add a little more detail and try again.';renderVoice()}
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='vcEng'){window.FB?.setSttEngine?.(e.target.value);renderVoice()}});
+function vcApply(r){""")
+
 # 9. in-app AI (Gemini) switch, off by default, with an honest privacy note
 R('<label for="c-url">', '''<div style="border-top:1px solid var(--rule);margin:14px 0 4px;padding-top:12px"><b>In-app check-in review (Gemini)</b><p class="mut" style="font-size:13px;margin:4px 0 8px">Scores check-ins inside the app using Google's free Gemini tier. On the free tier Google may use what is sent to improve its products, and people at Google may read it. Leave this off to keep check-ins private; members can still use "Copy check-in for Claude" with their own Claude.</p><label class="chk"><input type="checkbox" id="c-ai" ${c.aiOn?'checked':''}> Turn on in-app review with Gemini</label></div>
  <label for="c-url">''')

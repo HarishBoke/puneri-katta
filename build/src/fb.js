@@ -90,6 +90,85 @@ sample.json = async (prompt) => {
   return JSON.parse(t);
 };
 
+
+// ---------- voice check-in: speech to text ----------
+// "whisper" (default): records on the device and transcribes ON the device with Whisper running in the
+//   browser (model downloaded once from Hugging Face, then cached). The audio never leaves the phone.
+// "browser": the browser's own speech service; instant, but Chrome sends audio to Google, Safari to Apple.
+const STT_KEY = 'pk:stt';
+const SR = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+function sttEngine() { try { return localStorage.getItem(STT_KEY) === 'browser' ? 'browser' : 'whisper' } catch (e) { return 'whisper' } }
+function setSttEngine(v) { try { localStorage.setItem(STT_KEY, v === 'browser' ? 'browser' : 'whisper') } catch (e) {} }
+function sttEngines() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  return { whisper: !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder && AC), browser: !!SR() };
+}
+let asrPipe = null;
+async function loadWhisper(onProgress) {
+  if (window.__PK_FAKE_WHISPER) return window.__PK_FAKE_WHISPER;
+  if (asrPipe) return asrPipe;
+  const url = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3';
+  const T = await import(/* webpackIgnore: true */ url);
+  T.env.allowLocalModels = false;
+  asrPipe = await T.pipeline('automatic-speech-recognition', 'onnx-community/whisper-base', {
+    dtype: 'q8', device: 'wasm',
+    progress_callback: p => { if (p && p.status === 'progress' && p.total) onProgress && onProgress(Math.round(p.loaded / p.total * 100)) }
+  });
+  return asrPipe;
+}
+async function toPcm16k(blob) {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ac = new AC(); let buf;
+  try { buf = await ac.decodeAudioData(await blob.arrayBuffer()) } finally { try { ac.close() } catch (e) {} }
+  if (buf.sampleRate !== 16000) {
+    const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration * 16000)), 16000);
+    const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start(); buf = await off.startRendering();
+  }
+  return buf.getChannelData(0);
+}
+let dictation = null;
+function makeDictation() {
+  const L = { p: [], f: [], s: [] }; let rec = null, stream = null, chunks = [], srec = null, state = 'idle';
+  const emit = (k, v) => L[k].forEach(cb => { try { cb(v) } catch (e) {} });
+  const setState = st => { state = st; emit('s', { state: st }) };
+  return {
+    onPartial: cb => L.p.push(cb), onFinal: cb => L.f.push(cb), onState: cb => L.s.push(cb),
+    get state() { return state },
+    async start() {
+      if (state !== 'idle') return;
+      const eng = sttEngine(), av = sttEngines();
+      if ((eng === 'browser' && av.browser) || (!av.whisper && av.browser)) {
+        const R = SR(); srec = new R(); srec.lang = 'en-IN'; srec.interimResults = true; srec.continuous = true;
+        srec.onresult = e => { let fin = '', part = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) fin += r[0].transcript; else part += r[0].transcript } emit('p', { text: part }); if (fin.trim()) emit('f', { text: fin.trim() }) };
+        srec.onerror = e => { emit('p', { text: e && e.error === 'not-allowed' ? 'Microphone not allowed.' : '' }); srec = null; setState('idle') };
+        srec.onend = () => { srec = null; if (state === 'listening') setState('idle') };
+        srec.start(); setState('listening'); return;
+      }
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }) }
+      catch (e) { const err = new Error('Microphone not allowed'); err.code = 'not_granted'; throw err }
+      chunks = []; rec = new MediaRecorder(stream);
+      rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data) };
+      rec.onstop = async () => {
+        try { stream.getTracks().forEach(t => t.stop()) } catch (e) {}
+        setState('transcribing'); emit('p', { text: 'Transcribing on your phone…' });
+        try {
+          const pipe = await loadWhisper(pct => emit('p', { text: `Getting the private voice model ready (one time only): ${pct}%` }));
+          const pcm = await toPcm16k(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
+          emit('p', { text: 'Transcribing on your phone…' });
+          const out = await pipe(pcm, { chunk_length_s: 30, stride_length_s: 5, language: 'english', task: 'transcribe' });
+          emit('p', { text: '' }); const t = String(out?.text || '').trim(); if (t) emit('f', { text: t });
+        } catch (e) { emit('p', { text: 'Could not transcribe on this phone. Choose "Instant" voice below, or type.' }) }
+        setState('idle');
+      };
+      rec.start(); setState('listening');
+    },
+    async stop() {
+      if (srec) { try { srec.stop() } catch (e) {} srec = null; setState('idle'); return }
+      if (rec && rec.state !== 'inactive') rec.stop();
+    }
+  };
+}
+
 async function useCap(name) {
   await ready;
   if (!me) return null;
@@ -98,7 +177,8 @@ async function useCap(name) {
   if (name === 'sample') {
     try { const c = await getDoc(doc(fs, 'config', 'tg')); return c.exists() && c.data().aiOn ? sample : null } catch (e) { return null }
   }
-  return null; // dictation, tts: not available outside claude.ai (device keyboard mic still works)
+  if (name === 'dictation') { const av = sttEngines(); if (!av.whisper && !av.browser) return null; return dictation || (dictation = makeDictation()) }
+  return null; // tts: not available outside claude.ai
 }
 
 // ---------- extra helpers the app calls in this build ----------
@@ -295,7 +375,7 @@ async function start() {
 }
 
 if (!window.claude) {
-  window.FB = { invite, uninvite, listInvites, importOld, pushState, enablePush, disablePush, isIOS, isStandalone, googleToken, hasGoogleToken, signOut: () => signOut(auth), get email() { return me?.email || '' }, ownerEmail: OWNER_EMAIL };
+  window.FB = { invite, uninvite, listInvites, importOld, pushState, enablePush, disablePush, isIOS, isStandalone, googleToken, hasGoogleToken, sttEngine, setSttEngine, sttEngines, signOut: () => signOut(auth), get email() { return me?.email || '' }, ownerEmail: OWNER_EMAIL };
   window.claude = Object.freeze({ use: name => useCap(name) });
   const go = () => start().catch(e => { gate(`${msg('')}`); $('#fbMsg').textContent = 'Could not start: ' + e.message });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();

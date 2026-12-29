@@ -13,9 +13,9 @@ async def main():
   time.sleep(0.8)
   try:
     async with async_playwright() as p:
-      b = await p.chromium.launch(channel='chromium'); errs = []
+      b = await p.chromium.launch(channel='chromium', args=['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']); errs = []
       ctx = await b.new_context(viewport={'width': 390, 'height': 900})
-      await ctx.grant_permissions(['notifications'], origin=U.rstrip('/'))
+      await ctx.grant_permissions(['notifications', 'microphone'], origin=U.rstrip('/'))
       async def person(email, uid, name):
         pg = await ctx.new_page()
         pg.on('pageerror', lambda e: errs.append(email + ': ' + str(e)))
@@ -193,6 +193,35 @@ async def main():
       ok('sheet: updating again reuses the same Sheet (no duplicates)', len(gs['sheets']) == 1 and len(gs['calls']) > n0)
       await D.click('#gsOff'); await D.wait_for_timeout(1200)
       ok('sheet: Stop updating forgets the Sheet', 'gsheetId' not in (await D.evaluate("window.__fs.store['data/users/gD/settings']||{}")) and await D.locator('#gsSync').count() == 1)
+
+      # 6d. voice check-in: real speech to text on the phone (Whisper), sorted into sections
+      sent = []
+      D.on('request', lambda r: sent.append(r.url) if not r.url.startswith(U) and 'fonts.googleapis' not in r.url else None)
+      await D.goto(U + '#guide'); await D.goto(U + '#checkin'); await D.wait_for_timeout(1500)
+      await D.evaluate("window.__PK_FAKE_WHISPER=async(pcm,o)=>{window.__pcmLen=pcm.length;window.__sttOpts=o;return{text:'Business was good, revenue 42 lakhs up from 38 last month. Personally I am sleeping badly and feeling stressed. Family is fine, the kids have exams. I need advice on hiring a sales head.'}};1")
+      ok('voice: mic button and private engine offered', await D.locator('#vcMic').count() == 1 and await D.locator('#vcEng').count() == 1 and 'never leaves this phone' in await D.inner_text('#vcCard'))
+      await D.click('#vcMic'); await D.wait_for_timeout(1800); await D.click('#vcMic')
+      for _ in range(20):
+        if 'revenue' in (await D.input_value('#vcT')): break
+        await D.wait_for_timeout(300)
+      ok('voice: speech recorded and transcribed on the device', 'revenue 42 lakhs' in await D.input_value('#vcT') and (await D.evaluate('window.__pcmLen||0')) > 1000)
+      ok('voice: no audio or text sent anywhere', sent == [])
+      await D.click('#vcSort'); await D.wait_for_timeout(2500)
+      ym = await D.evaluate("Object.keys(window.__fs.store).filter(k=>k.startsWith('data/users/gD/draft-')).sort().pop()||''")
+      fm = (await D.evaluate(f"window.__fs.store['{ym}']")) or {}
+      sec = fm.get('sections', {})
+      bp = [x for x in sec.get('business', {}).get('points', []) if x.get('t')]
+      ok('voice: business point sorted, with number and up', any('revenue 42 lakhs' in x['t'] and '42 lakhs' in x.get('n', '') and x.get('i') == 1 for x in bp))
+      ok('voice: personal point sorted with feelings', any('sleeping badly' in x.get('t', '') for x in sec.get('personal', {}).get('points', [])) and 'Bad/Stressed' in sec.get('personal', {}).get('feelings', []))
+      ok('voice: family point sorted', any('kids' in x.get('t', '') for x in sec.get('family', {}).get('points', [])))
+      ok('voice: the ask becomes the issue', 'hiring a sales head' in (fm.get('issue', {}).get('title', '') or '').lower() or 'hiring a sales head' in (fm.get('issue', {}).get('ask', '') or '').lower())
+      ok('voice: tells the member to check the sorting', 'Check each step' in await D.inner_text('#vcMsg'))
+      await D.evaluate("window.webkitSpeechRecognition=window.SpeechRecognition=class{start(){setTimeout(()=>{this.onresult({resultIndex:0,results:[Object.assign([{transcript:'We had family dinner every Sunday'}],{isFinal:true})]});this.onend&&this.onend()},60)}stop(){}};1")
+      await D.select_option('#vcEng', 'browser'); await D.wait_for_timeout(400)
+      ok('voice: instant engine shows its privacy note', 'sends your audio to Google' in await D.inner_text('#vcCard'))
+      await D.click('#vcMic'); await D.wait_for_timeout(800)
+      ok('voice: instant engine fills the text', 'family dinner every Sunday' in await D.input_value('#vcT'))
+      await D.select_option('#vcEng', 'whisper'); await D.wait_for_timeout(300)
 
       # 7. rules: a member cannot do admin things, even from the browser console
       async def forced(pg, js):

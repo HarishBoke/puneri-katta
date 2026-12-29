@@ -32,6 +32,7 @@ function allowed(path, op, c, isList) {
   if (top === 'members') return w ? (c.owner || (c.invited && s[1] === c.myId)) : c.invited;
   if (['checkins', 'xch', 'fin', 'notes', 'att', 'fac'].includes(top)) return w ? (c.owner || (c.invited && s[1] === c.myId)) : c.invited;
   if (top === 'data' && s[1] === 'users') return c.invited && s[2] === c.myId;
+  if (top === 'fcm') return c.invited && s[1] === c.myId;
   return false;
 }
 export function initializeFirestore() { return { fake: true } }

@@ -64,6 +64,12 @@ service cloud.firestore {
     match /att/{u}/{rest=**}      { allow read: if invited(); allow write: if isOwner() || (invited() && u == myId()); }
     match /fac/{u}/{rest=**}      { allow read: if invited(); allow write: if isOwner() || (invited() && u == myId()); }
 
+    // Push reminder addresses: each member manages only their own devices.
+    // The reminder sender reads them with server access, not through these rules.
+    match /fcm/{u}/{rest=**} {
+      allow read, write: if invited() && u == myId();
+    }
+
     // Private space: only that member, not even the superadmin.
     match /data/users/{u}/{rest=**} {
       allow read, write: if invited() && u == myId();

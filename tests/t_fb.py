@@ -13,8 +13,9 @@ async def main():
   time.sleep(0.8)
   try:
     async with async_playwright() as p:
-      b = await p.chromium.launch(); errs = []
+      b = await p.chromium.launch(channel='chromium'); errs = []
       ctx = await b.new_context(viewport={'width': 390, 'height': 900})
+      await ctx.grant_permissions(['notifications'], origin=U.rstrip('/'))
       async def person(email, uid, name):
         pg = await ctx.new_page()
         pg.on('pageerror', lambda e: errs.append(email + ': ' + str(e)))
@@ -122,6 +123,24 @@ async def main():
       dd = await D.evaluate("window.__fs.store")
       ok('member: check-in stored under own id, unreadable text', any(k.startswith('checkins/gD/m/') for k in dd) and 'Revenue 2.4Cr' not in json.dumps({k: v for k, v in dd.items() if not k.startswith('data/users/')}))
       ok('member: no Members & roles / group settings', not await D.locator('#grpCol').is_visible() and await D.locator('[data-role]').count() == 0)
+
+      async def forced(pg, js):
+        return await pg.evaluate("(async()=>{try{const db=await claude.use('db');" + js + ";return 'allowed'}catch(e){return e.code||e.message}})()")
+
+      # 6b. push reminders on this device (member)
+      ok('installable: manifest + service worker served', (await D.evaluate("fetch('/manifest.webmanifest').then(r=>r.json()).then(j=>j.name)")).startswith('Puneri Katta') and (await D.evaluate("fetch('/sw.js').then(r=>r.status)")) == 200)
+      await D.goto(U + '#setup'); await D.wait_for_timeout(1500)
+      ok('reminders: Settings offers Turn on reminders', await D.locator('#fbPushOn').count() == 1)
+      await D.click('#fbPushOn'); await D.wait_for_timeout(2000)
+      dd = await D.evaluate("window.__fs.store")
+      toks = [k for k in dd if k.startswith('fcm/gD/t/')]
+      ok('reminders: device address saved under own id', len(toks) == 1 and dd[toks[0]].get('token') == 'fake-token-gD' and await D.evaluate("window.__vapid||''") != '')
+      ok('reminders: Settings shows they are on', 'Reminders are on' in await D.inner_text('#fbPushBox'))
+      ok('rules: member cannot save a reminder address for someone else', await forced(D, "await db.doc('fcm/oldA/t/x').set({token:'t'})") == 'permission-denied')
+      ok('rules: member cannot read someone else\'s reminder addresses', await forced(D, "await db.collection('fcm/oldA/t').get()") == 'permission-denied')
+      await D.click('#fbPushOff'); await D.wait_for_timeout(1500)
+      ok('reminders: turning off removes the device address', not any(k.startswith('fcm/gD/t/') for k in await D.evaluate("window.__fs.store")))
+      await D.click('#fbPushOn'); await D.wait_for_timeout(1500)
 
       # 7. rules: a member cannot do admin things, even from the browser console
       async def forced(pg, js):

@@ -12,6 +12,9 @@ import {
   doc, collection, getDoc, getDocs, setDoc, deleteDoc, onSnapshot
 } from 'firebase/firestore';
 import { getAI, getGenerativeModel, GoogleAIBackend } from 'firebase/ai';
+import { getMessaging, getToken, isSupported as messagingSupported } from 'firebase/messaging';
+
+const VAPID_KEY = 'BAmOFTDsZIfnkVKrytHxl4KeK-7LPD9NvvaMU-z5jLIghC9gYsz7-kDO9nJZyn1UJOB8AepzX229neIYj0Q-YGM';
 
 const OWNER_EMAIL = 'harish.ivision@gmail.com';
 const LS_EMAIL = 'pk:signinEmail';
@@ -102,6 +105,37 @@ async function invite(email, name) {
 }
 async function uninvite(email) { email = lower(email); if (email && email !== OWNER_EMAIL) await deleteDoc(doc(fs, 'allow', email)) }
 async function listInvites() { const q = await getDocs(collection(fs, 'allow')); return q.docs.map(d => d.data()) }
+
+// ---------- push reminders ----------
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+async function registerSW() { if (!('serviceWorker' in navigator)) return null; try { return await navigator.serviceWorker.register('/sw.js') } catch (e) { return null } }
+const tokenId = async t => { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(h)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join('') };
+async function pushState() {
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) return { state: isIOS() && !isStandalone() ? 'ios-install' : 'unsupported' };
+  if (isIOS() && !isStandalone()) return { state: 'ios-install' };
+  let ok = false; try { ok = await messagingSupported() } catch (e) {}
+  if (!ok) return { state: 'unsupported' };
+  if (Notification.permission === 'denied') return { state: 'blocked' };
+  let on = false; try { on = localStorage.getItem('pk:push') === me?.id } catch (e) {}
+  return { state: Notification.permission === 'granted' && on ? 'on' : 'off' };
+}
+async function enablePush() {
+  const st = await pushState(); if (st.state === 'ios-install' || st.state === 'unsupported' || st.state === 'blocked') return st;
+  const perm = await Notification.requestPermission(); if (perm !== 'granted') return { state: perm === 'denied' ? 'blocked' : 'off' };
+  const reg = await registerSW(); if (!reg) throw new Error('This browser could not install the reminder service.');
+  const token = await getToken(getMessaging(app), { vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
+  if (!token) throw new Error('Could not get a reminder address for this device.');
+  await setDoc(doc(fs, 'fcm', me.id, 't', await tokenId(token)), { token, at: Date.now(), ua: navigator.userAgent.slice(0, 160), standalone: isStandalone() });
+  try { localStorage.setItem('pk:push', me.id); localStorage.setItem('pk:pushTok', token) } catch (e) {}
+  return { state: 'on' };
+}
+async function disablePush() {
+  let t = null; try { t = localStorage.getItem('pk:pushTok') } catch (e) {}
+  if (t) { try { await deleteDoc(doc(fs, 'fcm', me.id, 't', await tokenId(t))) } catch (e) {} }
+  try { localStorage.removeItem('pk:push'); localStorage.removeItem('pk:pushTok') } catch (e) {}
+  return { state: 'off' };
+}
 
 // One-time import of the export from the old claude.ai app. Owner only.
 async function importOld(json, onProgress) {
@@ -201,6 +235,7 @@ async function onUser(u) {
   try { const m = await getDoc(doc(fs, 'idmap', email)); if (m.exists() && m.data().id) id = m.data().id } catch (e) {}
   me = { uid: u.uid, email, id, name: u.displayName || email.split('@')[0], photo: u.photoURL || '' };
   try { await setDoc(doc(fs, 'profiles', id), { name: me.name, at: Date.now() }, { merge: true }) } catch (e) {}
+  registerSW();
   const g = $('#fbGate'); if (g) g.style.display = 'none';
   if (resolveReady) { const r = resolveReady; resolveReady = null; r() }
   else location.reload(); // switched account mid-session: start clean
@@ -223,7 +258,7 @@ async function start() {
 }
 
 if (!window.claude) {
-  window.FB = { invite, uninvite, listInvites, importOld, signOut: () => signOut(auth), get email() { return me?.email || '' }, ownerEmail: OWNER_EMAIL };
+  window.FB = { invite, uninvite, listInvites, importOld, pushState, enablePush, disablePush, isIOS, isStandalone, signOut: () => signOut(auth), get email() { return me?.email || '' }, ownerEmail: OWNER_EMAIL };
   window.claude = Object.freeze({ use: name => useCap(name) });
   const go = () => start().catch(e => { gate(`${msg('')}`); $('#fbMsg').textContent = 'Could not start: ' + e.message });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();

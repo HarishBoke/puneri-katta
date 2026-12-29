@@ -1,0 +1,14 @@
+{
+  "name": "Puneri Katta – TG Check-in",
+  "short_name": "Puneri Katta",
+  "description": "Private monthly check-ins for the Puneri Katta trust group",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fdf8f1",
+  "theme_color": "#8a4520",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -93,6 +93,34 @@ document.addEventListener('change',async e=>{if(!e.target.matches||!e.target.mat
 R('Only what you ask it to review, through your own Claude account. Turn off "Help improve Claude" in Settings → Privacy so it is not us',
   'Nothing, unless you copy your check-in into your own Claude chat yourself. If the group turns on in-app review it goes to Google Gemini instead (see Settings). In your own Claude, turn off "Help improve Claude" in Settings → Privacy so it is not us')
 
+
+# 13. installable app + push reminders
+R('<script src="fb.js"></script>\n</head>', '<link rel="manifest" href="/manifest.webmanifest">\n<meta name="theme-color" content="#8a4520">\n<link rel="apple-touch-icon" href="/icon-192.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="Puneri Katta">\n<script src="fb.js"></script>\n</head>')
+R('<button class=\"ghost sm\" id=\"fbOutBtn\" style=\"margin-left:6px\">Sign out</button></p>',
+  '<button class=\"ghost sm\" id=\"fbOutBtn\" style=\"margin-left:6px\">Sign out</button></p><div id=\"fbPushBox\" class=\"notice\" style=\"font-size:13px;margin:0 0 10px\"></div>')
+s = s.replace('</body>', """<script>
+(function(){
+ const box=()=>document.getElementById('fbPushBox');
+ let busy=false;
+ async function paint(){const b=box();if(!b||!window.FB||!window.FB.pushState||b.dataset.busy)return;
+  const st=(await window.FB.pushState()).state;const bb=box();if(!bb)return;
+  const msg={on:'<b>Reminders are on</b> for this device. You get a notification before each check-in closes.',
+   off:'<b>Check-in reminders</b> \\u2014 get a notification on this device before your check-in closes.',
+   blocked:'<b>Reminders are blocked</b> in this browser. Allow notifications for this site in the browser settings, then reload.',
+   'ios-install':'<b>Reminders on iPhone:</b> tap the Share button, choose <b>Add to Home Screen</b>, open Puneri Katta from your home screen, then turn reminders on here.',
+   unsupported:'This browser cannot show reminders. Try Chrome, Edge or Safari, or install the app to your home screen.'}[st]||'';
+  const btn=st==='off'?'<button class="sm" id="fbPushOn" style="margin-top:8px">Turn on reminders</button>':st==='on'?'<button class="ghost sm" id="fbPushOff" style="margin-top:8px">Turn off on this device</button>':'';
+  if(bb.dataset.st!==st){bb.dataset.st=st;bb.innerHTML=msg+'<br>'+btn+'<span id="fbPushMsg" role="status" style="display:block;margin-top:6px"></span>'}}
+ new MutationObserver(()=>{const b=box();if(b&&!b.dataset.st)paint()}).observe(document.documentElement,{childList:true,subtree:true});
+ document.addEventListener('click',async e=>{const id=e.target&&e.target.id;if(id!=='fbPushOn'&&id!=='fbPushOff')return;const b=box();b.dataset.busy=1;
+  const m=document.getElementById('fbPushMsg');if(m)m.textContent=id==='fbPushOn'?'Turning on\\u2026':'Turning off\\u2026';
+  try{const r=id==='fbPushOn'?await window.FB.enablePush():await window.FB.disablePush();delete b.dataset.busy;b.dataset.st='';await paint();
+   toast(r.state==='on'?'Reminders turned on':r.state==='off'?'Reminders turned off':'Reminders not available here',r.state==='on'?'ok':'info')}
+  catch(x){delete b.dataset.busy;const mm=document.getElementById('fbPushMsg');if(mm)mm.textContent='Could not turn on reminders: '+(x&&(x.code||x.message)||x);toast('Could not turn on reminders','err')}});
+})();
+</script>
+</body>""", 1)
+
 open(OUT, 'w', encoding='utf-8').write(s)
 import base64
 for f in ('logo-256.png', 'logo-64.png'):

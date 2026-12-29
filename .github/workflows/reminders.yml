@@ -1,0 +1,50 @@
+name: Check-in reminders
+# Every morning at 08:38 IST. Sends a push reminder only on the reminder days
+# before the check-in deadline (set in Settings; default 7, 3 and 2 days before).
+on:
+  schedule:
+    - cron: '8 3 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'scheduled = normal run, dry = count only, test = one test push'
+        type: choice
+        options: [scheduled, dry, test]
+        default: dry
+      test_email:
+        description: 'For test mode: the member to send a test reminder to'
+        required: false
+permissions:
+  contents: write   # only for the keep-alive commit below
+  id-token: write   # keyless sign-in to Google
+concurrency: reminders
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        id: auth
+        with:
+          workload_identity_provider: projects/997457923916/locations/global/workloadIdentityPools/github/providers/github
+          service_account: github-deployer@puneri-katta.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/datastore,https://www.googleapis.com/auth/firebase.messaging,https://www.googleapis.com/auth/cloud-platform
+      - name: Send reminders
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          MODE: ${{ inputs.mode || 'scheduled' }}
+          TEST_EMAIL: ${{ inputs.test_email }}
+        run: python3 scripts/send_reminders.py
+      - name: Keep the schedule alive
+        # GitHub pauses schedules in public repos after 60 days without a commit.
+        if: github.event_name == 'schedule'
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt $(( 45 * 86400 )) ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "Keep reminder schedule active [skip ci]"
+            git push
+          fi

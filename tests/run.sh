@@ -15,6 +15,8 @@ for f in tests/suites/*.py; do
   sed -e "s#__KIT__#$ROOT/public#g" -e "s#__ASSETS__#$W#g" "$f" > "$W/$(basename "$f")"
 done
 fail=0
+echo "== Reminder sender (who gets reminded, when)"
+python3 tests/test_send_reminders.py | grep -E "^(PASS|FAIL)|TOTAL" || fail=1
 echo "== Firebase end-to-end (sign-in, invite list, import, roles, rules)"
 out=$(FBTEST_DIR="$ROOT/.fbtest" python3 tests/t_fb.py 2>&1) || true
 echo "$out" | grep -E "^(PASS|FAIL)|TOTAL|ERRS"

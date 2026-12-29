@@ -245,6 +245,7 @@ async function start() {
   const res = await fetch('/__/firebase/init.json');
   if (!res.ok) throw new Error('Firebase config not found. Deploy with Firebase Hosting.');
   const cfg = await res.json();
+  if (!cfg.appId) cfg.appId = '1:997457923916:web:b1576cbae3a830f24f89e9'; // registered web app (needed for reminders)
   // Run Google's sign-in hand-over on the app's own address, so browsers that block
   // cross-site storage (Safari, iPhone, privacy modes) keep the sign-in.
   if (location.hostname && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') cfg.authDomain = location.host;

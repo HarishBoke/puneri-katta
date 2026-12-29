@@ -116,7 +116,7 @@ s = s.replace('</body>', """<script>
   const m=document.getElementById('fbPushMsg');if(m)m.textContent=id==='fbPushOn'?'Turning on\\u2026':'Turning off\\u2026';
   try{const r=id==='fbPushOn'?await window.FB.enablePush():await window.FB.disablePush();delete b.dataset.busy;b.dataset.st='';await paint();
    toast(r.state==='on'?'Reminders turned on':r.state==='off'?'Reminders turned off':'Reminders not available here',r.state==='on'?'ok':'info')}
-  catch(x){delete b.dataset.busy;const mm=document.getElementById('fbPushMsg');if(mm)mm.textContent='Could not turn on reminders: '+(x&&(x.code||x.message)||x);toast('Could not turn on reminders','err')}});
+  catch(x){delete b.dataset.busy;const mm=document.getElementById('fbPushMsg');if(mm)mm.textContent='Could not turn on reminders: '+(x&&(x.code||x.message)||x)}});
 })();
 </script>
 </body>""", 1)

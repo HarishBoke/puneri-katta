@@ -11,7 +11,7 @@ def enc(v):
     if isinstance(v, dict): return {'mapValue': {'fields': {k: enc(x) for k, x in v.items()}}}
     return {'nullValue': None}
 def run(store, env):
-    os.environ.update({'ACCESS_TOKEN': 't'}); [os.environ.pop(k, None) for k in ('MODE', 'TODAY', 'TEST_EMAIL')]; os.environ.update(env)
+    os.environ.update({'ACCESS_TOKEN': 't'}); [os.environ.pop(k, None) for k in ('MODE', 'TODAY', 'TEST_EMAIL', 'GITHUB_STEP_SUMMARY')]; os.environ.update(env)
     sr = importlib.util.module_from_spec(spec); spec.loader.exec_module(sr)
     sent, deleted = [], []
     def http(method, url, body=None):

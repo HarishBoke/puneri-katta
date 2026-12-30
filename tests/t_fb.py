@@ -144,7 +144,7 @@ async def main():
       await D.wait_for_timeout(1500)
       ok('submit to read: the submit message says they can read the others now', 'read the check-ins others have submitted' in (await D.text_content('#subMsg')))
       await D.goto(U + '#guide'); await D.goto(U + '#meeting'); await D.wait_for_timeout(2500)
-      mt = await D.inner_text('#mtCards')
+      mt = await D.text_content('#mtCards')   # the Issue section is folded, so read all text
       ok('submit to read: after submitting, the Meeting page opens the month\'s check-ins', 'sealed for now' not in mt and 'Need a CTO' in mt)
       ok('rules: after submitting, the member may read the month key', await forced(D, f"await db.doc('early/{dym}').get()") == 'allowed')
       dd = await D.evaluate("window.__fs.store")

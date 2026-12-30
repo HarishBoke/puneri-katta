@@ -88,3 +88,6 @@ R("<details><summary>${l} <span class=\"mut\">· pulse ${esc(s.pulse)}/10</span>
 
 # Go-live sweep: on phones the check-in step tabs wrap onto two lines, so "Review & submit" is never hidden off the edge.
 R(".md ul,.md ol{margin:4px 0 8px}", ".md ul,.md ol{margin:4px 0 8px}@media(max-width:600px){.steps{flex-wrap:wrap;overflow-x:visible}}")
+
+# Round 3 fixes live in their own file.
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'qa_round3.py'), encoding='utf-8').read())

@@ -85,3 +85,6 @@ function notesView(n){""")
 R("${c.issue?.title?`<p><b>Issue:</b> ${esc(c.issue.title)}${c.issue.ask?`<br><span class=\"mut\">Ask: ${esc(c.issue.ask)}</span>`:''}</p>`:''}\n", "")
 R("<details><summary>${l} <span class=\"mut\">· pulse ${esc(s.pulse)}/10</span> ${fTags(s.feelings)}</summary>${ptsView(s)}</details>`}).join('')}</article>`",
   "<details><summary>${l} <span class=\"mut\">· pulse ${esc(s.pulse)}/10</span> ${fTags(s.feelings)}</summary>${ptsView(s)}</details>`}).join('')}${c.issue?.title?`<details class=\"ciIss\"><summary>Issue <span class=\"mut\">· ${esc(c.issue.title.length>70?c.issue.title.slice(0,70)+'\u2026':c.issue.title)}</span></summary><p><b>${esc(c.issue.title)}</b></p>${c.issue.ask?`<p style=\"white-space:pre-line\"><b>Ask:</b> ${esc(c.issue.ask)}</p>`:''}</details>`:''}</article>`")
+
+# Go-live sweep: on phones the check-in step tabs wrap onto two lines, so "Review & submit" is never hidden off the edge.
+R(".md ul,.md ol{margin:4px 0 8px}", ".md ul,.md ol{margin:4px 0 8px}@media(max-width:600px){.steps{flex-wrap:wrap;overflow-x:visible}}")

@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Puneri Katta works</title>
+<meta name="theme-color" content="#8a4520">
+<link rel="icon" href="/logo-64.png">
+<style>
+:root{--bg:#fdf8f1;--ink:#2b1d14;--mut:#6b5646;--main:#8a4520;--deep:#4a2310;--soft:#f6ecdd;--rule:#ecdfcc;--gold:#e0a43a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--main)}
+header{background:radial-gradient(90% 140% at 20% 0%,#c2662c 0%,var(--main) 55%,var(--deep) 100%);color:#fff3df;padding:28px 20px 26px}
+.wrap{max-width:1040px;margin:0 auto}
+.brand{display:flex;gap:16px;align-items:center}
+.brand img{width:64px;height:64px;border-radius:16px;background:var(--bg);padding:4px}
+h1{font-family:Georgia,"Times New Roman",serif;font-weight:600;font-size:clamp(30px,6vw,48px);line-height:1.05;margin:0}
+header p{margin:12px 0 0;max-width:720px}
+.open{display:inline-block;margin-top:16px;background:#fff3df;color:var(--deep);font-weight:700;text-decoration:none;padding:12px 20px;border-radius:999px}
+nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--rule);overflow-x:auto;white-space:nowrap;padding:10px 20px}
+nav a{display:inline-block;margin-right:8px;padding:8px 14px;border:1px solid var(--rule);border-radius:999px;text-decoration:none;color:var(--ink);font-size:15px;background:#fff}
+main{padding:0 20px 40px}
+section{padding-top:34px;scroll-margin-top:56px}
+h2{font-family:Georgia,"Times New Roman",serif;font-weight:600;font-size:30px;margin:0 0 4px;display:flex;gap:12px;align-items:center}
+.n{flex:none;width:40px;height:40px;border-radius:50%;background:var(--main);color:#fff3df;display:inline-flex;align-items:center;justify-content:center;font-size:20px}
+.lead{color:var(--mut);margin:0 0 18px}
+.row{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px}
+figure{margin:0;display:flex;flex-direction:column;gap:10px}
+figure img{width:100%;aspect-ratio:390/844;object-fit:cover;object-position:top;border-radius:20px;border:5px solid var(--ink);box-shadow:0 12px 26px rgba(74,35,16,.2);background:#fff;display:block}
+figcaption{font-size:15px;line-height:1.45}
+figcaption b{display:block}
+.who{align-self:flex-start;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:4px 10px;border-radius:999px;background:var(--ink);color:var(--bg)}
+.who.beta{background:var(--gold);color:var(--ink)}
+.note{background:var(--soft);border-radius:18px;padding:18px 20px;margin-top:22px}
+.note b{color:var(--deep)}
+.video{background:var(--ink);border-radius:22px;padding:14px;max-width:420px}
+.video video{width:100%;border-radius:12px;display:block;background:#000}
+.video p{color:#fff3df;margin:10px 4px 2px;font-size:15px}
+.roles{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:18px}
+.roles div{background:#fff;border:1px solid var(--rule);border-radius:16px;padding:14px 16px}
+.roles b{display:block;font-size:18px}
+footer{border-top:1px solid var(--rule);padding:24px 20px 40px;color:var(--mut);font-size:15px}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand"><img src="/logo-256.png" alt="Puneri Katta logo"><h1>How Puneri Katta works</h1></div>
+  <p>Our Trust Group's private monthly check-in. Invite-only and free. Check in at least 48 hours before the meeting; once you submit, you can read the others' check-ins.</p>
+  <a class="open" href="/">Open Puneri Katta</a>
+</div></header>
+<nav aria-label="Sections"><div class="wrap">
+  <a href="#watch">Watch</a><a href="#join">Join</a><a href="#month">Every month</a><a href="#checkin">Check in</a><a href="#anytime">Anytime</a><a href="#meeting">Meeting day</a><a href="#money">Fees and fund</a><a href="#roles">Roles</a>
+</div></nav>
+<main class="wrap">
+
+<section id="watch">
+  <h2>Watch it</h2>
+  <p class="lead">A short walk-through of the whole app, about two and a half minutes, with sound.</p>
+  <div class="video" id="vidBox">
+    <video id="vid" controls playsinline preload="metadata" poster="img/n-b-home.webp"></video>
+    <p id="vidMsg">The video is on its way. Everything it shows is on this page too.</p>
+  </div>
+</section>
+
+<section id="join">
+  <h2><span class="n">1</span>Join the group</h2>
+  <p class="lead">Once. About two minutes.</p>
+  <div class="row">
+    <figure><img src="img/s02-invite.webp" alt="Invite someone form" loading="lazy"><span class="who">Admin</span><figcaption><b>An admin invites you</b>by email. You get the app link.</figcaption></figure>
+    <figure><img src="img/s01-signin.webp" alt="Sign-in screen" loading="lazy"><span class="who">You</span><figcaption><b>Continue with Google</b>using the email you were invited on.</figcaption></figure>
+    <figure><img src="img/s03-passphrase.webp" alt="Group passphrase screen" loading="lazy"><span class="who">You</span><figcaption><b>Enter the group passphrase.</b>It's sent to you separately, never in the invite.</figcaption></figure>
+    <figure><img src="img/s04-join.webp" alt="Join form in Settings" loading="lazy"><span class="who">You</span><figcaption><b>Ask to join</b>in Settings with your name.</figcaption></figure>
+    <figure><img src="img/s05-approve.webp" alt="Members list with Approve button" loading="lazy"><span class="who">Admin</span><figcaption><b>An admin approves you.</b>Then the whole app opens.</figcaption></figure>
+  </div>
+  <div class="note"><b>Add it to your Home Screen.</b> On iPhone: Share, then Add to Home Screen. On Android: the menu, then Install app. It then opens like any app.</div>
+</section>
+
+<section id="month">
+  <h2><span class="n">2</span>Every month</h2>
+  <p class="lead">Meetings are on the second Thursday, 3:00 to 7:00 pm, with a 30-minute buffer.</p>
+  <div class="row">
+    <figure><img src="img/s17-remind-on.webp" alt="Reminders turned on in Settings" loading="lazy"><figcaption><b>Turn on reminders</b>in Settings, once on each phone.</figcaption></figure>
+    <figure><img src="img/s16b-lock.webp" alt="Phone notification: check-in due" loading="lazy"><figcaption><b>Your phone reminds you</b>7, 3 and 2 days before check-ins close.</figcaption></figure>
+    <figure><img src="img/s17b-invite.webp" alt="Meeting invite with the agenda" loading="lazy"><figcaption><b>The meeting invite</b>with the agenda comes to your calendar.</figcaption></figure>
+  </div>
+</section>
+
+<section id="checkin">
+  <h2><span class="n">3</span>Check in</h2>
+  <p class="lead">Every member must check in at least 48 hours before the meeting. After that it counts as late.</p>
+  <div class="row">
+    <figure><img src="img/n-b-home.webp" alt="Home with the check-in deadline" loading="lazy"><figcaption><b>Start my check-in</b>on Home (Continue once you have begun). The card shows when check-ins close.</figcaption></figure>
+    <figure><img src="img/n-c2-biz-point.webp" alt="A business point with a number" loading="lazy"><figcaption><b>Business:</b>write each point, add a number, mark it positive, negative or neutral.</figcaption></figure>
+    <figure><img src="img/n-c3-biz-feel.webp" alt="Feeling wheel and the month's rating" loading="lazy"><figcaption><b>How it felt:</b>pick on the feeling wheel and rate the month. Then do Personal and Family.</figcaption></figure>
+    <figure><img src="img/n-c6-issue.webp" alt="The issue with severity and ask" loading="lazy"><figcaption><b>Your one issue:</b>what's going on, how serious it is, and what you need from the group.</figcaption></figure>
+    <figure><img src="img/n-c7-review.webp" alt="Check-in review score" loading="lazy"><figcaption><b>The review</b>checks it on your phone, scores each part out of 10 and says what's missing. Want more? Copy it into your own Claude.</figcaption></figure>
+    <figure><img src="img/n2-c9-sealed.webp" alt="Submitted message" loading="lazy"><figcaption><b>Submit.</b>Below the group's bar you're warned, but you can still submit. Now you can read the others' submitted check-ins.</figcaption></figure>
+  </div>
+  <div class="note"><b>Who can read your check-in:</b> members who have submitted their own for that month, and everyone from 15 minutes before the meeting. Sections you mark private stay only with you.</div>
+  <div class="row" style="margin-top:22px">
+    <figure><img src="img/s08-voice.webp" alt="Voice check-in card" loading="lazy"><span class="who beta">Beta</span><figcaption><b>Voice check-in:</b>tap to speak. Your words are transcribed on your phone.</figcaption></figure>
+    <figure><img src="img/s10-sorted.webp" alt="Voice sorted into sections" loading="lazy"><span class="who beta">Beta</span><figcaption><b>Sort into my check-in,</b>then check each section before you submit.</figcaption></figure>
+  </div>
+</section>
+
+<section id="anytime">
+  <h2><span class="n">4</span>Anytime</h2>
+  <p class="lead">Goals, give and take, and your own copy.</p>
+  <div class="row">
+    <figure><img src="img/s14c-goal-saved.webp" alt="Goals" loading="lazy"><figcaption><b>Goals:</b>set yearly goals. The group sees them; only you change them.</figcaption></figure>
+    <figure><img src="img/s15c-ex-posted.webp" alt="Exchange post" loading="lazy"><figcaption><b>Exchange:</b>post needs, leads, books and recommendations.</figcaption></figure>
+    <figure><img src="img/s19b-sheet.webp" alt="Your private Google Sheet" loading="lazy"><figcaption><b>My Google Sheet:</b>a copy in your own Drive. Only you can open it.</figcaption></figure>
+  </div>
+</section>
+
+<section id="meeting">
+  <h2><span class="n">5</span>Meeting day</h2>
+  <p class="lead">Check-ins in order, most serious issues first; the agenda keeps time.</p>
+  <div class="row">
+    <figure><img src="img/n2-d1-meeting.webp" alt="The meeting page" loading="lazy"><figcaption><b>The Meeting page</b>shows the date, venue and who has checked in.</figcaption></figure>
+    <figure><img src="img/n-d2-agenda.webp" alt="The agenda" loading="lazy"><figcaption><b>The agenda</b>with its timings, and the check-ins below it.</figcaption></figure>
+    <figure><img src="img/n-e2-att-ticked.webp" alt="Attendance grid" loading="lazy"><span class="who">Scribe</span><figcaption><b>Attendance:</b>present, late, excused or missed. The Scribe also posts notes.</figcaption></figure>
+  </div>
+</section>
+
+<section id="money">
+  <h2><span class="n">6</span>Fees, fines and the fund</h2>
+  <p class="lead">Dues are worked out automatically from attendance and check-ins.</p>
+  <div class="row">
+    <figure><img src="img/n-f1-fund.webp" alt="Dues for each member" loading="lazy"><figcaption><b>Dues:</b>contribution, a fee per meeting, and fines for arriving late, missing a meeting or checking in late.</figcaption></figure>
+    <figure><img src="img/n-a-fees.webp" alt="Fee and fine settings" loading="lazy"><span class="who">Admin</span><figcaption><b>Admins set the amounts</b>in Settings, Group.</figcaption></figure>
+    <figure><img src="img/n-f2-fund-more.webp" alt="Ledger and add money form" loading="lazy"><span class="who">Finance</span><figcaption><b>Finance records</b>payments and spending. Everyone sees the fund.</figcaption></figure>
+    <figure><img src="img/n-g1-venue.webp" alt="Venue planner" loading="lazy"><span class="who">Finance or Admin</span><figcaption><b>Venues</b>planned for every month of the year.</figcaption></figure>
+  </div>
+  <p class="lead" style="margin-top:14px">Screens show sample members and sample amounts.</p>
+</section>
+
+<section id="roles">
+  <h2><span class="n">7</span>Roles</h2>
+  <p class="lead">Admins choose what each role can do.</p>
+  <div class="row">
+    <figure><img src="img/n-i1-perm.webp" alt="Members and roles" loading="lazy"><span class="who">Admin</span><figcaption><b>Approve members</b>and set each person's role.</figcaption></figure>
+    <figure><img src="img/n-i2-perm-more.webp" alt="Permissions table" loading="lazy"><span class="who">Admin</span><figcaption><b>Permissions:</b>tick what each role can see and do.</figcaption></figure>
+  </div>
+  <div class="roles">
+    <div><b>Member</b>Checks in every month, sets goals, uses Exchange.</div>
+    <div><b>Scribe</b>A member who also marks attendance and posts notes.</div>
+    <div><b>Finance</b>A member who also records the fund and plans venues.</div>
+    <div><b>Admin (Facilitator)</b>Runs the group: invites, approvals, roles, settings.</div>
+    <div><b>Viewer</b>Can read at the meeting; doesn't check in.</div>
+    <div><b>Superadmin</b>Harish. Permanent; appoints admins.</div>
+  </div>
+</section>
+</main>
+<footer><div class="wrap">Questions? Tap ? in the app for help, or ask an admin. <a href="/">Open Puneri Katta</a></div></footer>
+<script>
+(function(){var v=document.getElementById('vid'),m=document.getElementById('vidMsg');
+ fetch('how-it-works.mp4',{method:'HEAD'}).then(function(r){var t=r.headers.get('content-type')||'';
+  if(r.ok&&t.indexOf('video')===0){v.src='how-it-works.mp4';m.textContent='Turn the sound on. Captions are in the video.'}}).catch(function(){});
+})();
+</script>
+</body>
+</html>

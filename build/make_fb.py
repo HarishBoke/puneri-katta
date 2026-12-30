@@ -252,6 +252,12 @@ R("Check-ins open 15 minutes before. The agenda", "Submit yours to read the othe
 R("Approved members, and only from 15 minutes before the meeting.", "Members who have submitted their own check-in for that month, and every approved member from 15 minutes before the meeting.")
 R("check-ins from 15 minutes before the meeting,", "check-ins once you have submitted yours (everyone from 15 minutes before the meeting),")
 
+# 15. "How it works" page (/how-it-works/: video and screens, sample data only), linked from Help
+#     and from the passphrase screen so new members can see it before they get in.
+R("<p>Write once a month, Claude helps you sharpen it, and the group reads it only at the meeting.</p>",
+  "<p>Write once a month, at least 48 hours before the meeting. Once you submit, you can read the others' check-ins.</p><p style=\"margin:10px 0 14px\"><a href=\"/how-it-works/\" style=\"display:inline-block;background:var(--accent,#8a4520);color:#fff;font-weight:700;text-decoration:none;padding:10px 18px;border-radius:999px\">&#9654; Watch how it works</a></p>")
+R("New here? <a href=\"#guide\">See how it works</a>.", "New here? <a href=\"/how-it-works/\">See how it works</a>.")
+
 open(OUT, 'w', encoding='utf-8').write(s)
 import base64
 for f in ('logo-256.png', 'logo-64.png'):

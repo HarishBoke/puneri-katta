@@ -1,0 +1,99 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0}
+body{width:390px;height:844px;overflow:hidden;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#2b1d14}
+.s{width:390px;height:844px;position:relative;overflow:hidden}
+/* lock screen */
+#lock{background:linear-gradient(170deg,#7a3a17 0%,#a8521f 38%,#d98f45 72%,#f0c27a 100%)}
+#lock .clk{position:absolute;top:86px;width:100%;text-align:center;color:#fff8ec;font-size:82px;font-weight:300;letter-spacing:-2px}
+#lock .dt{position:absolute;top:66px;width:100%;text-align:center;color:#fff3df;font-size:19px;font-weight:500}
+.nt{position:absolute;left:12px;right:12px;top:262px;background:rgba(255,250,242,.86);border-radius:22px;padding:14px 16px 16px;box-shadow:0 8px 30px rgba(60,20,0,.25)}
+.nt .h{display:flex;align-items:center;gap:9px;font-size:13px;color:#6b5646;font-weight:600}
+.nt .h img{width:26px;height:26px;border-radius:7px}
+.nt .h span:last-child{margin-left:auto;font-weight:400}
+.nt b{display:block;font-size:16px;margin:8px 0 3px}
+.nt p{font-size:15px;line-height:1.35;color:#3a2a1e}
+.nt2{top:420px;opacity:.0}
+/* invite */
+#inv{background:#fdf8f1}
+.bar{background:#a84b1c;color:#fff;padding:52px 18px 16px;font-size:15px;font-weight:600;display:flex;align-items:center;gap:10px}
+.bar .x{font-size:22px;font-weight:300}
+.card{margin:14px 14px 0;background:#fff;border:1px solid #ecdfcc;border-radius:16px;padding:16px}
+.ttl{font-family:Georgia,serif;font-size:22px;line-height:1.25;margin-bottom:10px}
+.row{display:flex;gap:12px;padding:9px 0;border-top:1px solid #f1e7d8;font-size:15px;line-height:1.35}
+.row:first-of-type{border-top:0}
+.row i{font-style:normal;width:22px;color:#a84b1c;font-weight:700;text-align:center}
+.row small{display:block;color:#7a6656;font-size:13px}
+.ag{font-size:14px;line-height:1.55;color:#3a2a1e}
+.ag div{display:flex;gap:10px}.ag span:first-child{color:#a84b1c;font-weight:600;width:58px;flex:none}
+.rsvp{display:flex;gap:8px;margin:14px}
+.rsvp div{flex:1;text-align:center;padding:11px 0;border-radius:12px;border:1.5px solid #a84b1c;color:#a84b1c;font-weight:600;font-size:15px}
+.rsvp div.on{background:#a84b1c;color:#fff}
+.guests{font-size:14px;color:#3a2a1e;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.av{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700}
+/* sheet */
+#sh{background:#fff}
+.sbar{background:#f6efe4;border-bottom:1px solid #e3d6c2;padding:50px 14px 12px}
+.sbar b{font-size:17px;display:block}
+.sbar small{color:#7a6656;font-size:12.5px}
+.lockp{display:inline-block;margin-top:6px;background:#2f6b4a;color:#fff;font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 9px}
+table{border-collapse:collapse;font-size:12px;width:100%}
+td,th{border:1px solid #e6dccd;padding:7px 6px;text-align:left;white-space:nowrap;overflow:hidden;max-width:110px}
+th{background:#f4ece0;color:#6b5646;font-weight:600;font-size:11px}
+td.n{background:#f8f3ea;color:#9a8775;text-align:center;width:24px;font-size:11px}
+tr.hd td{font-weight:700;background:#fbf6ee}
+.tabs{position:absolute;bottom:0;left:0;right:0;display:flex;border-top:1px solid #e3d6c2;background:#f6efe4;font-size:13px}
+.tabs div{padding:12px 12px 26px;color:#7a6656}.tabs div.on{background:#fff;color:#a84b1c;font-weight:700;border-top:3px solid #a84b1c;margin-top:-1px}
+</style></head><body>
+<div class="s" id="lock">
+ <div class="dt">Tuesday 5 January</div>
+ <div class="clk">9:00</div>
+ <div class="nt"><div class="h"><img src="../../public/logo-64.png"><span>PUNERI KATTA</span><span>now</span></div>
+  <b>Check-in due Tuesday 12 Jan</b>
+  <p>Your January 2027 check-in closes Tuesday 12 Jan at 3:00 pm. Add your numbers, how it felt and one clear ask.</p></div>
+</div>
+<div class="s" id="inv">
+ <div class="bar"><span class="x">×</span><span>Invitation</span></div>
+ <div class="card">
+  <div class="ttl">Puneri Katta TG meeting – Centering · Check-ins · Presentation</div>
+  <div class="row"><i>◷</i><div>Thursday 14 January 2027<br>3:00 – 7:00 pm, then 30 min buffer<small>Every month on the second Thursday</small></div></div>
+  <div class="row"><i>✉</i><div>From Harish Boke<small>Organizer</small></div></div>
+  <div class="row"><i>☺</i><div class="guests"><span class="av" style="background:#a84b1c">HB</span><span class="av" style="background:#2f6b4a">A</span><span class="av" style="background:#4b5f8a">A</span><span class="av" style="background:#8a6a2b">+</span><span style="margin-left:4px">All members</span></div></div>
+ </div>
+ <div class="card ag"><b style="display:block;margin-bottom:6px;font-size:15px">Agenda</b>
+  <div><span>3:00 pm</span><span>Centering</span></div>
+  <div><span>3:10 pm</span><span>Check-ins</span></div>
+  <div><span>5:10 pm</span><span>Break</span></div>
+  <div><span>5:25 pm</span><span>Presentation</span></div>
+  <div><span>6:25 pm</span><span>Parking lot, questions, reflection</span></div>
+  <div><span>6:40 pm</span><span>Optional discussion</span></div>
+  <div><span>7:00 pm</span><span>Close · buffer till 7:30</span></div>
+  <div style="margin-top:8px;color:#a84b1c;font-weight:600">puneri-katta.web.app</div></div>
+ <div class="rsvp"><div class="on">Yes</div><div>Maybe</div><div>No</div></div>
+</div>
+<div class="s" id="sh">
+ <div class="sbar"><b>Puneri Katta – my check-ins</b><small>In your own Drive · updated after each check-in</small><br><span class="lockp">Only you</span></div>
+ <table>
+  <tr><th></th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th></tr>
+  <tr class="hd"><td class="n">1</td><td>Month</td><td>Area</td><td>Point</td><td>Number</td><td>Trend</td></tr>
+  <tr><td class="n">2</td><td>Jan 2027</td><td>Business</td><td>Revenue 42 lakhs</td><td>42 lakhs</td><td>Up</td></tr>
+  <tr><td class="n">3</td><td>Jan 2027</td><td>Personal</td><td>Sleeping badly</td><td></td><td>Down</td></tr>
+  <tr><td class="n">4</td><td>Jan 2027</td><td>Family</td><td>Kids have exams</td><td></td><td>Steady</td></tr>
+  <tr><td class="n">5</td><td>Jan 2027</td><td>Issue</td><td>Hiring a sales head</td><td></td><td></td></tr>
+  <tr><td class="n">6</td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td class="n">7</td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td class="n">8</td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td class="n">9</td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td class="n">10</td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td class="n">11</td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td class="n">12</td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td class="n">13</td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td class="n">14</td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td class="n">15</td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td class="n">16</td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td class="n">17</td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td class="n">18</td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td class="n">19</td><td></td><td></td><td></td><td></td><td></td></tr>
+ </table>
+ <div class="tabs"><div>Check-ins</div><div class="on">Points</div><div>Goals</div><div>Goal values</div></div>
+</div>
+</body></html>

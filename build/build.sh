@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")/.."
 python3 build/make_fb.py
 npx esbuild build/src/fb.js --bundle --format=iife --minify --target=es2020 --outfile=public/fb.js --log-level=warning
-cp build/static/* public/
+cp -r build/static/* public/
 python3 build/make_icons.py public
 rm -rf .fbtest && mkdir -p .fbtest/__/firebase && cp -r public/* .fbtest/
 echo '{"projectId":"test","apiKey":"x","authDomain":"test.firebaseapp.com"}' > .fbtest/__/firebase/init.json

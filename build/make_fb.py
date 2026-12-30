@@ -219,19 +219,38 @@ s = s.replace('</body>', """<script>
  let busy=false;
  async function paint(){const b=box();if(!b||!window.FB||!window.FB.pushState||b.dataset.busy)return;
   const st=(await window.FB.pushState()).state;const bb=box();if(!bb)return;
-  const msg={on:'<b>Reminders are on</b> for this device. You get a notification before each check-in closes.',
-   off:'<b>Check-in reminders</b> \\u2014 get a notification on this device before your check-in closes.',
-   blocked:'<b>Reminders are blocked</b> in this browser. Allow notifications for this site in the browser settings, then reload.',
-   'ios-install':'<b>Reminders on iPhone:</b> tap the Share button, choose <b>Add to Home Screen</b>, open Puneri Katta from your home screen, then turn reminders on here.',
-   unsupported:'This browser cannot show reminders. Try Chrome, Edge or Safari, or install the app to your home screen.'}[st]||'';
-  const btn=st==='off'?'<button class="sm" id="fbPushOn" style="margin-top:8px">Turn on reminders</button>':st==='on'?'<button class="ghost sm" id="fbPushOff" style="margin-top:8px">Turn off on this device</button>':'';
-  if(bb.dataset.st!==st){bb.dataset.st=st;bb.innerHTML=msg+'<br>'+btn+'<span id="fbPushMsg" role="status" style="display:block;margin-top:6px"></span>'}}
- new MutationObserver(()=>{const b=box();if(b&&!b.dataset.st)paint()}).observe(document.documentElement,{childList:true,subtree:true});
+  const msg={on:'<b>Notifications are on</b> for this device.',
+   off:'<b>Notifications</b> \u2014 get check-in reminders and group news on this device.',
+   blocked:'<b>Notifications are blocked</b> in this browser. Allow notifications for this site in the browser settings, then reload.',
+   'ios-install':'<b>Notifications on iPhone:</b> tap the Share button, choose <b>Add to Home Screen</b>, open Puneri Katta from your home screen, then turn notifications on here.',
+   unsupported:'This browser cannot show notifications. Try Chrome, Edge or Safari, or install the app to your home screen.'}[st]||'';
+  const btn=st==='off'?'<button class="sm" id="fbPushOn" style="margin-top:8px">Turn on notifications</button>':st==='on'?'<button class="ghost sm" id="fbPushOff" style="margin-top:8px">Turn off on this device</button>':'';
+  if(bb.dataset.st!==st){bb.dataset.st=st;bb.innerHTML=msg+'<br>'+btn+'<span id="fbPushMsg" role="status" style="display:block;margin-top:6px"></span><div id="fbPrefs"></div>';prefs()}}
+ // What to notify me about: saved per person, used on every device where notifications are on.
+ const adm=()=>{try{return !!window.PK_ROLE().admin}catch(x){return false}};
+ const days=()=>{try{const r=window.PK_ROLE().remind||[7,3,2];return r.slice().sort((a,b)=>b-a).join(', ').replace(/, (\\d+)$/,' and $1')}catch(x){return '7, 3 and 2'}};
+ const ROWS=()=>[['remind','Check-in reminders',days()+' days before your check-in closes, until you submit'],
+  ['lastCall','Last-day reminder','The morning your check-in closes, if you have not submitted'],
+  ['meetDay','Meeting day','The morning of the meeting, with the start time'],
+  ['checkins','Check-ins submitted','When another member submits their check-in'],
+  ['members','New members','When someone new is approved'],
+  ['asks','Exchange posts','When a member posts a need, lead or recommendation'],
+  ['goals','New goals','When a member sets a new goal'],
+  ...(adm()?[['joins','Join requests','When someone asks to join and needs your approval (admins)']]:[])];
+ let P=null;
+ async function prefs(){const el=document.getElementById('fbPrefs');if(!el||!window.FB||!window.FB.getNotifyPrefs)return;
+  if(!P)P=await window.FB.getNotifyPrefs();const e2=document.getElementById('fbPrefs');if(!e2)return;e2.dataset.adm=adm()?'1':'0';
+  e2.innerHTML='<div style="border-top:1px solid var(--rule,#e5d9cc);margin:12px 0 6px;padding-top:10px"><b>What to notify me about</b> <span class="vis v-me">Only you</span></div>'+
+   ROWS().map(([k,t,d])=>'<label style="display:flex;gap:10px;align-items:flex-start;padding:6px 0;cursor:pointer"><input type="checkbox" data-np="'+k+'" '+(P[k]!==false?'checked':'')+' style="width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--accent,#8a4520)"><span><b>'+t+'</b><br><span class="mut">'+d+'</span></span></label>').join('')+
+   '<p class="mut" style="margin:6px 0 0">Reminders come at about 8:40 am. News comes within the hour, between 8 am and 10 pm. Notifications show names only, never what anyone wrote. Your choices apply to every device where notifications are on.</p><span id="fbPrefMsg" role="status" class="mut"></span>'}
+ new MutationObserver(()=>{const b=box();if(b&&!b.dataset.st)paint();const e=document.getElementById('fbPrefs');if(e&&P&&e.dataset.adm!==(adm()?'1':'0'))prefs()}).observe(document.documentElement,{childList:true,subtree:true});
+ document.addEventListener('change',async e=>{const k=e.target&&e.target.dataset&&e.target.dataset.np;if(!k||!P)return;P[k]=e.target.checked;const m=document.getElementById('fbPrefMsg');
+  try{P=await window.FB.setNotifyPrefs(P);if(m)m.textContent='Saved.'}catch(x){e.target.checked=!e.target.checked;P[k]=e.target.checked;if(m)m.textContent='Could not save: '+(x&&(x.code||x.message)||x)}});
  document.addEventListener('click',async e=>{const id=e.target&&e.target.id;if(id!=='fbPushOn'&&id!=='fbPushOff')return;const b=box();b.dataset.busy=1;
   const m=document.getElementById('fbPushMsg');if(m)m.textContent=id==='fbPushOn'?'Turning on\\u2026':'Turning off\\u2026';
   try{const r=id==='fbPushOn'?await window.FB.enablePush():await window.FB.disablePush();delete b.dataset.busy;b.dataset.st='';await paint();
-   toast(r.state==='on'?'Reminders turned on':r.state==='off'?'Reminders turned off':'Reminders not available here',r.state==='on'?'ok':'info')}
-  catch(x){delete b.dataset.busy;const mm=document.getElementById('fbPushMsg');if(mm)mm.textContent='Could not turn on reminders: '+(x&&(x.code||x.message)||x)}});
+   toast(r.state==='on'?'Notifications turned on':r.state==='off'?'Notifications turned off':'Notifications not available here',r.state==='on'?'ok':'info')}
+  catch(x){delete b.dataset.busy;const mm=document.getElementById('fbPushMsg');if(mm)mm.textContent='Could not turn on notifications: '+(x&&(x.code||x.message)||x)}});
 })();
 </script>
 </body>""", 1)
@@ -257,6 +276,10 @@ R("check-ins from 15 minutes before the meeting,", "check-ins once you have subm
 R("<p>Write once a month, Claude helps you sharpen it, and the group reads it only at the meeting.</p>",
   "<p>Write once a month, at least 48 hours before the meeting. Once you submit, you can read the others' check-ins.</p><p style=\"margin:10px 0 14px\"><a href=\"/how-it-works/\" style=\"display:inline-block;background:var(--accent,#8a4520);color:#fff;font-weight:700;text-decoration:none;padding:10px 18px;border-radius:999px\">&#9654; Watch how it works</a></p>")
 R("New here? <a href=\"#guide\">See how it works</a>.", "New here? <a href=\"/how-it-works/\">See how it works</a>.")
+
+# 16. Notification choices (My profile): the page script outside the app's block asks only whether
+#     this person is an admin and what the reminder days are.
+R("\ninit();\n}\n</script>", "\nwindow.PK_ROLE=()=>({admin:!!(S.owner||S.admin||isFac()),remind:(S.cfg&&S.cfg.remind)||null});\ninit();\n}\n</script>")
 
 open(OUT, 'w', encoding='utf-8').write(s)
 import base64

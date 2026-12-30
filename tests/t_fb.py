@@ -162,7 +162,19 @@ async def main():
       dd = await D.evaluate("window.__fs.store")
       toks = [k for k in dd if k.startswith('fcm/gD/t/')]
       ok('reminders: device address saved under own id', len(toks) == 1 and dd[toks[0]].get('token') == 'fake-token-gD' and await D.evaluate("window.__vapid||''") != '')
-      ok('reminders: Settings shows they are on', 'Reminders are on' in await D.inner_text('#fbPushBox'))
+      ok('reminders: Settings shows they are on', 'Notifications are on' in await D.inner_text('#fbPushBox'))
+      await D.wait_for_selector('[data-np="checkins"]', timeout=5000)
+      ok('notifications: member sees the choices, with sensible defaults', await D.is_checked('[data-np="remind"]') and await D.is_checked('[data-np="asks"]') and not await D.is_checked('[data-np="goals"]'))
+      ok('notifications: join requests are offered to admins only', await D.locator('[data-np="joins"]').count() == 0)
+      await D.click('[data-np="goals"]'); await D.click('[data-np="checkins"]'); await D.wait_for_timeout(800)
+      pr = (await D.evaluate("window.__fs.store")).get('fcm/gD', {}).get('prefs', {})
+      ok('notifications: choices are saved for this person', pr.get('goals') is True and pr.get('checkins') is False and pr.get('remind') is True)
+      ok('notifications: choices are remembered', await D.evaluate("FB.getNotifyPrefs().then(p=>p.goals===true&&p.checkins===false)"))
+      await H.goto(U + '#guide'); await H.goto(U + '#setup')
+      try: await H.wait_for_selector('[data-np="joins"]', state='attached', timeout=6000); jr = True
+      except Exception: jr = False
+      ok('notifications: the superadmin is offered join requests', jr)
+      ok('rules: member cannot change someone else\'s notification choices', await forced(D, "await db.doc('fcm/oldA').set({prefs:{}})") == 'permission-denied')
       ok('rules: member cannot save a reminder address for someone else', await forced(D, "await db.doc('fcm/oldA/t/x').set({token:'t'})") == 'permission-denied')
       ok('rules: member cannot read someone else\'s reminder addresses', await forced(D, "await db.collection('fcm/oldA/t').get()") == 'permission-denied')
       await D.click('#fbPushOff'); await D.wait_for_timeout(1500)

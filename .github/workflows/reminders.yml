@@ -3,7 +3,7 @@ name: Check-in reminders
 # before the check-in deadline (set in Settings; default 7, 3 and 2 days before).
 on:
   schedule:
-    - cron: '8 3 * * *'
+    - cron: '8 3 16 * *'
   workflow_dispatch:
     inputs:
       mode:

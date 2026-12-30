@@ -281,6 +281,8 @@ R("New here? <a href=\"#guide\">See how it works</a>.", "New here? <a href=\"/ho
 #     this person is an admin and what the reminder days are.
 R("\ninit();\n}\n</script>", "\nwindow.PK_ROLE=()=>({admin:!!(S.owner||S.admin||isFac()),remind:(S.cfg&&S.cfg.remind)||null});\ninit();\n}\n</script>")
 
+# QA round 2 fixes live in their own file
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'qa_round2.py'), encoding='utf-8').read())
 open(OUT, 'w', encoding='utf-8').write(s)
 import base64
 for f in ('logo-256.png', 'logo-64.png'):

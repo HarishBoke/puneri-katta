@@ -253,6 +253,17 @@ async function disablePush() {
   return { state: 'off' };
 }
 
+// What each person wants to hear about. Saved beside their device addresses (only they can read it);
+// the hourly sender reads it with server access. Defaults match scripts/send_reminders.py.
+const NOTIFY_DEFAULTS = { remind: true, lastCall: true, meetDay: true, checkins: true, members: true, goals: false, asks: true, joins: true };
+async function getNotifyPrefs() {
+  try { const s = await getDoc(doc(fs, 'fcm', me.id)); return { ...NOTIFY_DEFAULTS, ...((s.exists() && s.data().prefs) || {}) } } catch (e) { return { ...NOTIFY_DEFAULTS } }
+}
+async function setNotifyPrefs(p) {
+  const out = {}; for (const k of Object.keys(NOTIFY_DEFAULTS)) out[k] = p[k] !== false;
+  await setDoc(doc(fs, 'fcm', me.id), { prefs: out, at: Date.now() }, { merge: true }); return out;
+}
+
 // One-time import of the export from the old claude.ai app. Owner only.
 async function importOld(json, onProgress) {
   if (lower(me?.email) !== OWNER_EMAIL) throw new Error('Only the superadmin can import.');
@@ -375,7 +386,7 @@ async function start() {
 }
 
 if (!window.claude) {
-  window.FB = { invite, uninvite, listInvites, importOld, pushState, enablePush, disablePush, isIOS, isStandalone, googleToken, hasGoogleToken, sttEngine, setSttEngine, sttEngines, signOut: () => signOut(auth), get email() { return me?.email || '' }, ownerEmail: OWNER_EMAIL };
+  window.FB = { invite, uninvite, listInvites, importOld, pushState, enablePush, disablePush, getNotifyPrefs, setNotifyPrefs, isIOS, isStandalone, googleToken, hasGoogleToken, sttEngine, setSttEngine, sttEngines, signOut: () => signOut(auth), get email() { return me?.email || '' }, ownerEmail: OWNER_EMAIL };
   window.claude = Object.freeze({ use: name => useCap(name) });
   const go = () => start().catch(e => { gate(`${msg('')}`); $('#fbMsg').textContent = 'Could not start: ' + e.message });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();

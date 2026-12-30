@@ -20,6 +20,7 @@ def run(store, env):
             return (404, {'error': {'status': 'NOT_FOUND', 'details': [{'errorCode': 'UNREGISTERED'}]}}) if tok.startswith('stale') else (200, {'name': 'm'})
         path = url.split('/documents/')[1].split('?')[0]
         if method == 'DELETE': deleted.append(path); store.pop(path, None); return 200, {}
+        if method == 'PATCH': store[path] = {k: list(v.values())[0] for k, v in body['fields'].items()}; return 200, {}
         if path in store: return 200, {'name': 'x/' + path, 'fields': {k: enc(v) for k, v in store[path].items()}}
         n = path.count('/') + 2
         docs = [{'name': 'projects/p/databases/(default)/documents/' + k, 'fields': {a: enc(b) for a, b in v.items()}} for k, v in store.items() if k.startswith(path + '/') and k.count('/') + 1 == n]
@@ -61,8 +62,54 @@ b3 = dict(base); b3['fac/H/r/B'] = {'ok': True, 'role': 'member', 'at': 5}
 st, sent, _ = run(b3, {'TODAY': '2027-01-05'})
 ok('role changes made by an admin are respected (viewer made member gets reminded)', 'good-B' in [t for t, _ in sent])
 st, sent, _ = run(dict(base), {'MODE': 'test', 'TEST_EMAIL': 'amol@example.com'})
-ok('test mode sends one test push to the named member', [t for t, _ in sent] == ['good-A', 'stale-A'] and sent[0][1]['title'].endswith('test reminder'))
-st, sent, _ = run(dict(base), {'MODE': 'dry', 'TODAY': '2027-01-06'})
-ok('dry run counts but sends nothing', sent == [] and st['pending'] == 2)
+ok('test mode sends one test push to the named member', [t for t, _ in sent] == ['good-A', 'stale-A'] and sent[0][1]['title'].endswith('test notification'))
+b4 = dict(base); st, sent, _ = run(b4, {'MODE': 'dry', 'TODAY': '2027-01-05'})
+ok('dry run counts but sends nothing and saves nothing', sent == [] and st['pending'] == 2 and 'notify/state' not in b4)
+
+# ---- notification choices and group news ----
+from datetime import datetime
+T = lambda day, h=9: int(datetime.fromisoformat(f'{day}T{h:02d}:00:00+05:30').timestamp() * 1000)
+s1 = dict(base); s1.update({'fcm/H/t/h1': {'token': 'good-H'}, 'profiles/A': {'name': 'Amol'}, 'profiles/N': {'name': 'Neha'}, 'profiles/G': {'name': 'Gita'},
+  'members/A': {'active': True}, 'members/H': {'active': True}})
+st, sent, _ = run(s1, {'TODAY': '2027-01-05', 'NOW_MS': str(T('2027-01-05'))})
+ok('first run: reminders go out, no news yet, what was seen is saved', len(sent) == 3 and json.loads(s1['notify/state']['json'])['daily'] == '2027-01-05' and st['events'] == 0)
+# an hour later: Neha asks to join, Gita is approved, Amol submits, Amol posts on the Exchange and sets a goal
+t1 = T('2027-01-05', 10)
+s1.update({'members/N': {'joined': t1, 'active': True}, 'roster/G': {'ok': True, 'role': 'member', 'at': t1}, 'fcm/G/t/g1': {'token': 'good-G'},
+  'checkins/A/m/2027-01': {'ym': '2027-01', 'submittedAt': t1 - 60000}, 'xch/A/p/p1': {'at': t1 - 30000}, 'checkins/A/g/g1': {'at': t1 - 20000},
+  'fcm/C': {'prefs': {'checkins': False, 'goals': True}}, 'fcm/H': {'prefs': {'asks': False}}})
+st, sent, _ = run(s1, {'TODAY': '2027-01-05', 'NOW_MS': str(t1 + 60000)})
+by = {}
+for t, d in sent: by.setdefault(t, []).append(d['title'])
+ok('same day: reminders are not sent twice', not any('Check-in due' in x for v in by.values() for x in v))
+ok('admins hear about a join request, members do not', 'Neha asked to join' in by.get('good-H', []) and not any('asked to join' in x for t in ('good-A', 'good-F', 'good-C') for x in by.get(t, [])))
+ok('the approved person gets a welcome; others hear they joined', by.get('good-G', [None])[0] == "You're in Puneri Katta" and 'Gita joined the group' in by.get('good-F', []))
+ok('check-in submitted: others hear (with names only); not the one who submitted', 'Amol submitted their January check-in' in by.get('good-F', []) and not any('Amol submitted' in x for x in by.get('good-A', [])))
+dF = [d for t, d in sent if t == 'good-F' and 'submitted' in d['title']][0]; dH = [d for t, d in sent if t == 'good-H' and 'submitted' in d['title']][0]
+ok('the message fits the reader: submit yours first / open the Meeting page', 'Submit yours' in dF['body'] and 'Open the Meeting page' in dH['body'])
+ok('a member who turned check-in news off does not get it', not any('submitted' in x for x in by.get('good-C', [])))
+ok('Exchange posts are on by default', 'Amol posted on the Exchange' in by.get('good-F', []))
+ok('new goals are off by default, on for whoever chose them', 'Amol set a new goal' in by.get('good-C', []) and 'Amol set a new goal' not in by.get('good-F', []))
+ok('no content in any notification, only names', not any('Revenue' in json.dumps(d) for _, d in sent))
+st, sent, _ = run(s1, {'TODAY': '2027-01-05', 'NOW_MS': str(t1 + 3600000)})
+ok('the next run repeats nothing', sent == [])
+s1['xch/A/p/p2'] = {'at': t1 + 5400000}; s1['xch/H/p/p3'] = {'at': t1 + 5400000}; s1['checkins/H/g/g2'] = {'at': t1 + 5400000}
+s1['members/M'] = {'joined': t1, 'active': True}; s1['members/D'] = {'joined': t1, 'active': True}; s1['fcm/C']['prefs']['joins'] = True
+st, sent, _ = run(s1, {'TODAY': '2027-01-05', 'NOW_MS': str(t1 + 7200000)})
+ok('a late-arriving post inside the look-back window still counts', 'Amol posted on the Exchange' in [d['title'] for t, d in sent if t == 'good-F'])
+ok('someone whose access was removed is not shown as a join request', [d['title'] for t, d in sent if 'asked to join' in d['title']] == ['A member asked to join'])
+s2 = dict(s1); s2['fcm/F'] = {'prefs': {'goals': True}}; s2['checkins/A/g/g3'] = {'at': t1 + 9000000}; s2['checkins/H/g/g4'] = {'at': t1 + 9000000}; s2['xch/A/p/p4'] = {'at': t1 + 9000000}; s2['xch/H/p/p5'] = {'at': t1 + 9000000}
+st, sent, _ = run(s2, {'TODAY': '2027-01-05', 'NOW_MS': str(t1 + 9600000)})
+fF = [d for t, d in sent if t == 'good-F']
+ok('four updates for one person arrive as one summary', len(fF) == 1 and fF[0]['title'] == 'Puneri Katta: 4 updates')
+# last day and meeting day (meeting Thu 14 Jan, check-ins close Tue 12 Jan 3 pm)
+s3 = dict(base); st, sent, _ = run(s3, {'TODAY': '2027-01-12'})
+ok('last-day reminder on the day check-ins close, to those not yet in', sorted(t for t, _ in sent) == ['good-A', 'good-F', 'stale-A'] and sent[0][1]['title'] == 'Last day: check-in closes 3:00 pm today')
+s3['fcm/F'] = {'prefs': {'lastCall': False}}; s3.pop('notify/state'); st, sent, _ = run(s3, {'TODAY': '2027-01-12'})
+ok('a member can turn the last-day reminder off', 'good-F' not in [t for t, _ in sent])
+s4 = dict(base); st, sent, _ = run(s4, {'TODAY': '2027-01-14'})
+ok('meeting-day note to every active member, viewers included', sorted(t for t, _ in sent) == ['good-A', 'good-B', 'good-C', 'good-F', 'stale-A'] and sent[0][1]['title'] == 'Meeting today at 3:00 pm')
+s5 = dict(base); s5['fcm/A'] = {'prefs': {'remind': False}}; st, sent, _ = run(s5, {'TODAY': '2027-01-05'})
+ok('a member can turn check-in reminders off', 'good-A' not in [t for t, _ in sent] and 'good-F' in [t for t, _ in sent])
 print('TOTAL', sum(res), '/', len(res))
 sys.exit(0 if all(res) else 1)

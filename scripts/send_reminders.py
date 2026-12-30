@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""Daily check-in reminders by push notification.
-Runs on GitHub Actions with a short-lived Google access token (keyless Workload Identity).
-Reads only plain fields (settings, roster, whether a check-in exists, device addresses);
-encrypted group content is never read. Sends a reminder to every approved member who has
-not yet submitted this month's check-in, on the reminder days before the deadline.
+"""Push notifications for Puneri Katta: check-in reminders and group news.
+Runs on GitHub Actions every hour from 08:38 to 21:38 IST, with a short-lived Google access token
+(keyless Workload Identity). Reads only plain fields: settings, roster, display names, whether a
+check-in, goal or Exchange post exists and when it was made, device addresses and each person's
+notification choices. Encrypted group content is never read, so notifications carry names only.
+
+Once a day (first run after 08:00 IST): check-in reminders on the reminder days, a last-day
+reminder on the day check-ins close, and a meeting-day note on the morning of the meeting.
+Every run: join requests (to admins), newly approved members (welcome to them, news to others),
+check-ins submitted, new goals and new Exchange posts, to whoever has that choice turned on.
+Each person's choices live at fcm/{id}.prefs; what was already sent lives at notify/state.
 
 Env: ACCESS_TOKEN (required), PROJECT (default puneri-katta), MODE=scheduled|test|dry,
-TEST_EMAIL (MODE=test: send one test push to this member), TODAY=YYYY-MM-DD (testing only).
+TEST_EMAIL (MODE=test: send one test push to this member), TODAY=YYYY-MM-DD and NOW_MS (testing only).
 """
 import json, os, sys, urllib.request, urllib.error, hashlib
 from datetime import datetime, timedelta, timezone, date
@@ -47,6 +53,8 @@ def listc(path):
         tok = r.get('nextPageToken')
         if not tok: return out
 def delete(path): http('DELETE', f'{DB}/{path}')
+def put_state(st):
+    return http('PATCH', f'{DB}/notify/state', {'fields': {'json': {'stringValue': json.dumps(st)}}})
 
 def nth_weekday(y, m, week, wd):  # wd: 0=Sunday..6=Saturday (app convention); week 5 = last
     first = date(y, m, 1)
@@ -103,10 +111,35 @@ def push_to(uid, data, stats):
 
 def fmt(dt): return dt.strftime('%A %-d %b'), dt.strftime('%-I:%M %p').lower()
 
+# What each person hears about, unless they change it in My profile.
+PREFS = {'remind': True, 'lastCall': True, 'meetDay': True, 'checkins': True, 'members': True, 'goals': False, 'asks': True, 'joins': True}
+MARGIN = 2 * 3600 * 1000   # look back this far past the last run, for late-arriving writes; 'sent' stops repeats
+
+def is_admin(r): return bool(r.get('ok')) and (bool(r.get('admin')) or r.get('role') in ('admin', 'facilitator'))
+
+class Run:
+    def __init__(self, mode):
+        self.mode, self.prefc, self.out = mode, {}, {}
+        self.stats = {'sent': 0, 'removed': 0, 'failed': 0, 'pending': 0, 'reached': 0, 'events': 0, 'people': 0}
+    def pref(self, uid, key):
+        if uid not in self.prefc: self.prefc[uid] = ((get(f'fcm/{uid}') or {}).get('prefs') or {})
+        v = self.prefc[uid].get(key, PREFS[key]); return v is not False
+    def add(self, uid, data, key=None):
+        if key and not self.pref(uid, key): return False
+        self.out.setdefault(uid, []).append(data); return True
+    def deliver(self):
+        for uid, msgs in self.out.items():
+            if len(msgs) > 3:   # many at once: one summary instead of a stack
+                msgs = [{'title': f'Puneri Katta: {len(msgs)} updates', 'body': ' · '.join(m['title'] for m in msgs[:4]) + (' …' if len(msgs) > 4 else ''), 'url': '/#home', 'tag': 'pk-digest'}]
+            if self.mode == 'dry': continue
+            before = self.stats['sent']
+            for m in msgs: push_to(uid, m, self.stats)
+            if self.stats['sent'] > before: self.stats['people'] += 1
+
 def main():
     if not TOKEN: sys.exit('ACCESS_TOKEN missing')
     mode = os.environ.get('MODE', 'scheduled')
-    stats = {'sent': 0, 'removed': 0, 'failed': 0, 'pending': 0, 'reached': 0}
+    R = Run(mode); stats = R.stats
     cfg = get('config/tg') or {}
     if not cfg: sys.exit('config/tg not readable: check the deploy account can read Firestore')
     roster = listc('roster')
@@ -114,34 +147,96 @@ def main():
         email = os.environ.get('TEST_EMAIL', '').strip().lower()
         uid = (get(f'idmap/{email}') or {}).get('id') or next((u for u, c in listc('contacts').items() if c.get('email', '').lower() == email), None)
         if not uid: sys.exit(f'No member found for {email}')
-        push_to(uid, {'title': 'Puneri Katta: test reminder', 'body': 'Reminders work on this device.', 'url': '/#home', 'tag': 'pk-test'}, stats)
+        push_to(uid, {'title': 'Puneri Katta: test notification', 'body': 'Notifications work on this device.', 'url': '/#home', 'tag': 'pk-test'}, stats)
         print('TEST', json.dumps(stats)); return stats
     cfg, admins = effective_config(cfg, roster)
     now = datetime.now(IST)
     if os.environ.get('TODAY'): now = datetime.fromisoformat(os.environ['TODAY'] + 'T09:00:00+05:30')
+    now_ms = int(os.environ.get('NOW_MS') or now.timestamp() * 1000)
     ym, meet = next_meeting(now, cfg, listc('meetings'))
     deadline = meet - timedelta(hours=int(cfg.get('lockHours', 48)))
     days = (deadline.date() - now.date()).days
     remind = cfg.get('remind') or [7, 3, 2]
-    print(f'next meeting {meet.isoformat()} ({ym}); deadline {deadline.isoformat()}; {days} days to go; reminder days {remind}')
-    if days not in remind and mode != 'dry':
-        print('Not a reminder day.'); return stats
     eff = effective_roster(roster, admins)
     members = listc('members')
-    d1, t1 = fmt(deadline)
-    month = datetime(int(ym[:4]), int(ym[5:]), 1).strftime('%B %Y')
-    data = {'title': f'Check-in due {d1}', 'body': f'Your {month} check-in closes {d1} at {t1}. Add your numbers, how it felt and one clear ask.', 'url': '/#checkin', 'tag': f'pk-{ym}'}
-    for uid, r in eff.items():
-        if not r.get('ok') or r.get('role') == 'viewer' or r.get('active') is False: continue
-        if (members.get(uid) or {}).get('active') is False: continue
-        if get(f'checkins/{uid}/m/{ym}') is not None: continue
-        stats['pending'] += 1
-        if mode == 'dry': continue
-        before = stats['sent']; push_to(uid, data, stats)
-        if stats['sent'] > before: stats['reached'] += 1
+    names = {u: (p.get('name') or '').strip() for u, p in listc('profiles').items()}
+    nm = lambda u: names.get(u) or 'A member'
+    active = lambda u: bool(eff.get(u, {}).get('ok')) and eff[u].get('active') is not False and (members.get(u) or {}).get('active') is not False
+    people = [u for u in eff if active(u)]
+    checks = [u for u in people if eff[u].get('role') != 'viewer']
+    submitted = {u for u in people if get(f'checkins/{u}/m/{ym}') is not None}
+    state = None
+    try: d = get('notify/state'); state = json.loads(d['json']) if d and d.get('json') else None
+    except Exception: state = None
+    st = state or {'ok': [], 'pend': [], 'sent': {}, 'daily': '', 'lo': now_ms}
+    month = datetime(int(ym[:4]), int(ym[5:]), 1).strftime('%B')
+    print(f'next meeting {meet.isoformat()} ({ym}); deadline {deadline.isoformat()}; {days} days to go; reminder days {remind}; first run {state is None}')
+
+    # Once a day: reminders
+    today = now.date().isoformat()
+    if now.hour >= 8 and (st.get('daily') != today or mode == 'dry'):
+        st['daily'] = today
+        d1, t1 = fmt(deadline)
+        if days in remind or days == 0:
+            last = days == 0 and days not in remind
+            data = ({'title': f'Last day: check-in closes {t1} today', 'body': f'Your {month} check-in closes today at {t1}. Add your numbers, how it felt and one clear ask.', 'url': '/#checkin', 'tag': f'pk-{ym}'} if last else
+                    {'title': f'Check-in due {d1}', 'body': f'Your {month} {ym[:4]} check-in closes {d1} at {t1}. Add your numbers, how it felt and one clear ask.', 'url': '/#checkin', 'tag': f'pk-{ym}'})
+            for u in checks:
+                if u in submitted: continue
+                stats['pending'] += 1
+                before = len(R.out.get(u, []))
+                R.add(u, data, 'lastCall' if last else 'remind')
+                if len(R.out.get(u, [])) > before: stats['reached'] += 1
+        if meet.date() == now.date():
+            _, mt = fmt(meet)
+            data = {'title': f'Meeting today at {mt}', 'body': f'The {month} meeting is today at {mt}. The agenda and check-ins are on the Meeting page.', 'url': '/#meeting', 'tag': f'pk-meet-{ym}'}
+            for u in people: R.add(u, data, 'meetDay')
+    elif state is not None:
+        print('Reminders already sent today.')
+
+    # Every run: group news since the last run
+    # A join request: a profile card with no roster entry yet (people whose access was removed keep one).
+    pend = [u for u, m in members.items() if u not in eff and m.get('active') is not False]
+    if state is not None:
+        lo, sent = st.get('lo', now_ms), st.setdefault('sent', {})
+        def event(key, at):
+            if key in sent or not isinstance(at, (int, float)) or at < lo or at > now_ms + 600000: return False
+            sent[key] = now_ms; stats['events'] += 1; return True
+        for u in pend:
+            if u in st.get('pend', []): continue
+            stats['events'] += 1
+            for a in people:
+                if is_admin(eff.get(a, {})) or a in admins:
+                    R.add(a, {'title': f'{nm(u)} asked to join', 'body': 'Open Settings → Group to approve them.', 'url': '/#setup', 'tag': f'pk-join-{u}'}, 'joins')
+        for u in people:
+            if u in st.get('ok', []): continue
+            stats['events'] += 1
+            R.add(u, {'title': "You're in Puneri Katta", 'body': 'An admin approved you. Add your photo and see the group.', 'url': '/#home', 'tag': 'pk-welcome'})
+            for o in people:
+                if o != u: R.add(o, {'title': f'{nm(u)} joined the group', 'body': 'Say hello at the next meeting. Their profile is on the People page.', 'url': '/#people', 'tag': f'pk-new-{u}'}, 'members')
+        for u in sorted(submitted):
+            c = get(f'checkins/{u}/m/{ym}') or {}
+            if not event(f'ci:{u}:{ym}', c.get('submittedAt')): continue
+            for o in people:
+                if o == u: continue
+                body = 'Open the Meeting page to read it.' if o in submitted or eff[o].get('role') == 'viewer' else 'Submit yours to read it before the meeting.'
+                R.add(o, {'title': f'{nm(u)} submitted their {month} check-in', 'body': body, 'url': '/#meeting', 'tag': f'pk-ci-{ym}-{u}'}, 'checkins')
+        for u in people:
+            for gid, g in listc(f'checkins/{u}/g').items():
+                if event(f'goal:{u}:{gid}', g.get('at')):
+                    for o in people:
+                        if o != u: R.add(o, {'title': f'{nm(u)} set a new goal', 'body': 'See it on the Goals page.', 'url': '/#goals', 'tag': f'pk-goal-{gid}'}, 'goals')
+            for pid, x in listc(f'xch/{u}/p').items():
+                if event(f'xch:{u}:{pid}', x.get('at')):
+                    for o in people:
+                        if o != u: R.add(o, {'title': f'{nm(u)} posted on the Exchange', 'body': 'A new need, lead or recommendation. Can you help?', 'url': '/#exchange', 'tag': f'pk-xch-{pid}'}, 'asks')
+        for k in [k for k, t in sent.items() if t < now_ms - 14 * 86400000]: sent.pop(k)
+    st['ok'], st['pend'], st['lo'] = sorted(people), sorted(pend), now_ms - MARGIN if state is not None else now_ms
+    R.deliver()
+    if mode != 'dry': put_state(st)
     print('RESULT', json.dumps(stats))
     if os.environ.get('GITHUB_STEP_SUMMARY'):
-        open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write(f"### Check-in reminders\n{ym}: {days} days to deadline. Pending {stats['pending']}, reached {stats['reached']} (notifications sent {stats['sent']}, stale devices removed {stats['removed']}, failed {stats['failed']}).\n")
+        open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write(f"### Notifications\n{ym}: {days} days to the check-in deadline. Pending check-ins reminded {stats['reached']} of {stats['pending']}; group events {stats['events']}; people notified {stats['people']} (sent {stats['sent']}, stale devices removed {stats['removed']}, failed {stats['failed']}).\n")
     return stats
 
 if __name__ == '__main__':

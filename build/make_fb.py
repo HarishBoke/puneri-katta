@@ -236,6 +236,22 @@ s = s.replace('</body>', """<script>
 </script>
 </body>""", 1)
 
+# 14. Submit to read: once a member has submitted this month's check-in, they can read the other
+#     submitted check-ins straight away. The month key, sealed with the group passphrase, sits at
+#     early/{month}; Google's rules let a member read it only after their own check-in exists.
+#     Everyone else (and viewers) still sees them from 15 minutes before the meeting.
+R("const TLC={};\nasync function openSealed(){let changed=false;",
+  "const TLC={},EARLY={};\nasync function openSealed(){let changed=false;\n for(const [ym,c] of Object.entries(S.ci[S.me]||{})){if(S.relKey[ym]||!c?._raw?.tl||!KEY)continue;const st=c._raw.submittedAt||c._raw.updatedAt||1;if(EARLY[ym]===st)continue;EARLY[ym]=st;try{const d=await db.doc('early/'+ym).get();if(d.exists){const p=await unsealObj(d.data().rel);if(p?.priv){S.relKey[ym]=p.priv;changed=true}}}catch(x){}}")
+R("\n if(S.owner){const facs=",
+  "\n if(S.owner)for(const ym of Object.keys(S.mk)){S.earlyPub=S.earlyPub||{};if(S.earlyPub[ym]||!S.mk[ym]?.priv)continue;S.earlyPub[ym]=1;try{const d=await db.doc('early/'+ym).get();if(!d.exists)await put('early/'+ym,{rel:await seal({priv:S.mk[ym].priv}),at:Date.now()})}catch(x){}}\n if(S.owner){const facs=")
+R("Submitted and sealed. The group can open it when the meeting starts on ${fmtD(meetingFor(ym))}.`",
+  "Submitted and sealed for everyone who hasn't checked in yet. You can now read the check-ins others have submitted, on the Meeting page; the whole group can from 15 minutes before the meeting on ${fmtD(meetingFor(ym))}.`")
+R("<b>check-in${sealedN>1?'s':''} sealed until the meeting</b></p><p class=\"mut\">Opens ${fmtD(new Date(mt.getTime()-15*60e3))}, ${fmtT(new Date(mt.getTime()-15*60e3))}. Nobody's screen, admins included, shows them before then.</p>",
+  "<b>check-in${sealedN>1?'s':''} sealed for now</b></p><p class=\"mut\">Submit your own check-in to read them now. Otherwise they open for everyone ${fmtD(new Date(mt.getTime()-15*60e3))}, ${fmtT(new Date(mt.getTime()-15*60e3))}.</p>")
+R("Check-ins open 15 minutes before. The agenda", "Submit yours to read the others'; everyone's open 15 minutes before. The agenda")
+R("Approved members, and only from 15 minutes before the meeting.", "Members who have submitted their own check-in for that month, and every approved member from 15 minutes before the meeting.")
+R("check-ins from 15 minutes before the meeting,", "check-ins once you have submitted yours (everyone from 15 minutes before the meeting),")
+
 open(OUT, 'w', encoding='utf-8').write(s)
 import base64
 for f in ('logo-256.png', 'logo-64.png'):

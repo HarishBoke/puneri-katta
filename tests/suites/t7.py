@@ -58,7 +58,7 @@ async def main():
     await B.goto(U+'#setup');await B.wait_for_timeout(500);await B.fill('#pName','Harish');await B.fill('#pEmail','h@x.com');await B.click('#joinBtn');await B.wait_for_timeout(500)
     await A.goto(U+'#setup');await A.wait_for_timeout(800);await A.click('[data-approve="u2"]');await A.wait_for_timeout(600)
     await B.goto(U+'#meeting');await B.wait_for_timeout(900)
-    t=await B.text_content('#mtCards');ok('B sees sealed count only','sealed until the meeting' in t and 'Revenue' not in t)
+    t=await B.text_content('#mtCards');ok('B sees sealed count only','sealed for now' in t and 'Revenue' not in t)
     # exchange
     await B.goto(U+'#exchange');await B.wait_for_timeout(500);await B.fill('#xTitle','Need GST consultant Pune');await B.click('#xPost');await B.wait_for_timeout(700)
     await A.goto(U+'#exchange');await A.wait_for_timeout(800);ok('A sees B need','GST' in await A.text_content('#xList'))

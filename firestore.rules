@@ -64,6 +64,14 @@ service cloud.firestore {
     match /att/{u}/{rest=**}      { allow read: if invited(); allow write: if isOwner() || (invited() && u == myId()); }
     match /fac/{u}/{rest=**}      { allow read: if invited(); allow write: if isOwner() || (invited() && u == myId()); }
 
+    // Submit to read: this month's key (sealed with the group passphrase) opens only for a member
+    // whose own check-in for that month exists. Admins write it and may read it.
+    match /early/{ym} {
+      allow get: if isAdmin() || (invited() && exists(/databases/$(database)/documents/checkins/$(myId())/m/$(ym)));
+      allow list: if false;
+      allow write: if isAdmin();
+    }
+
     // Push reminder addresses: each member manages only their own devices.
     // The reminder sender reads them with server access, not through these rules.
     match /fcm/{u}/{rest=**} {

@@ -101,6 +101,9 @@ async def main():
         await X.evaluate("window.__fs && (async()=>{})()")
       except Exception: pass
 
+      async def forced(pg, js):
+        return await pg.evaluate("(async()=>{try{const db=await claude.use('db');" + js + ";return 'allowed'}catch(e){return e.code||e.message}})()")
+
       # 6. new member joins, is approved, checks in
       D = await person('darshan@example.com', 'gD', 'Darshan Shah'); await D.goto(U); await google(D)
       ok('new member: invited email gets in', not await D.is_visible('#fbGate'))
@@ -116,6 +119,10 @@ async def main():
       await D.goto(U + '#guide'); await D.goto(U + '#checkin'); await D.wait_for_timeout(1500)
       await D.fill('[data-k=business][data-pf=t]', 'Revenue 2.4Cr, up 12%')
       await D.click('[data-st=issue]'); await D.fill('#i-title', 'Hiring'); await D.select_option('#i-sev', '3'); await D.fill('#i-ask', 'Need a CTO')
+      await D.wait_for_timeout(2600)
+      dym = (await D.evaluate("Object.keys(window.__fs.store).filter(k=>k.startsWith('data/users/gD/draft-')).sort().pop()||''")).split('draft-')[-1]
+      ok('rules: before submitting, a member cannot read the month key (no early peeking)', await forced(D, f"await db.doc('early/{dym}').get()") == 'permission-denied')
+      ok('submit to read: the owner\'s app published the sealed month key', f'early/{dym}' in await H.evaluate('window.__fs.store'))
       await D.click('[data-st=review]'); await D.wait_for_timeout(300)
       ok('member: no in-app AI while off; Copy-for-Claude offered', await D.locator('#aiCopy').count() == 1)
       rv = await D.inner_text('#aiCard')
@@ -134,6 +141,12 @@ async def main():
       else:
         ok('review: below the group bar it warns, and still allows submitting', True)
       ok('member: check-in submitted and sealed', 'sealed' in (await D.text_content('#subMsg')).lower())
+      await D.wait_for_timeout(1500)
+      ok('submit to read: the submit message says they can read the others now', 'read the check-ins others have submitted' in (await D.text_content('#subMsg')))
+      await D.goto(U + '#guide'); await D.goto(U + '#meeting'); await D.wait_for_timeout(2500)
+      mt = await D.inner_text('#mtCards')
+      ok('submit to read: after submitting, the Meeting page opens the month\'s check-ins', 'sealed for now' not in mt and 'Need a CTO' in mt)
+      ok('rules: after submitting, the member may read the month key', await forced(D, f"await db.doc('early/{dym}').get()") == 'allowed')
       dd = await D.evaluate("window.__fs.store")
       ok('member: check-in stored under own id, unreadable text', any(k.startswith('checkins/gD/m/') for k in dd) and 'Revenue 2.4Cr' not in json.dumps({k: v for k, v in dd.items() if not k.startswith('data/users/')}))
       ok('member: no Members & roles / group settings', not await D.locator('#grpCol').is_visible() and await D.locator('[data-role]').count() == 0)
@@ -171,7 +184,7 @@ async def main():
           for d in body['data']: gs['sheets'][sid]['data'][d['range'].split('!')[0].strip("'")] = d['values']
         return await route.fulfill(json={'spreadsheetId': sid})
       await D.route('https://sheets.googleapis.com/**', fake_sheets)
-      gis = "window.__PK_FAKE_GIS={initTokenClient:o=>{window.__gisOpts={client_id:o.client_id,scope:o.scope};return{requestAccessToken:()=>setTimeout(()=>o.callback(window.__gisCancel?{}:{access_token:'tok-1',expires_in:3600}),20)}}}"
+      gis = "window.__PK_FAKE_GIS={initTokenClient:o=>{window.__gisOpts={client_id:o.client_id,scope:o.scope};return{requestAccessToken:()=>setTimeout(()=>o.callback(window.__gisCancel?{}:{access_token:'test-access-one',expires_in:3600}),20)}}}"
       await D.goto(U + '#guide'); await D.goto(U + '#setup'); await D.wait_for_timeout(1500); await D.evaluate(gis)
       ok('sheet: Settings offers Create my Google Sheet', await D.locator('#gsSync').count() == 1 and 'own' in await D.inner_text('#profCard'))
       await D.evaluate('window.__gisCancel=true'); await D.click('#gsSync'); await D.wait_for_timeout(800)
@@ -184,7 +197,7 @@ async def main():
       ci = sh.get('data', {}).get('Check-ins', []); pts = sh.get('data', {}).get('Points', [])
       ok('sheet: the submitted check-in is written (issue, severity, ask)', len(ci) == 2 and ci[1][11] == 'Hiring' and str(ci[1][12]) == '3' and ci[1][13] == 'Need a CTO')
       ok('sheet: points are written with area and direction', any(r[1] == 'Business' and 'Revenue 2.4Cr' in r[3] for r in pts[1:]))
-      ok('sheet: every call uses the member\'s own Google token', gs['auth'] == {'Bearer tok-1'})
+      ok('sheet: every call uses the member\'s own Google token', gs['auth'] == {'Bearer test-access-one'})
       sett = (await D.evaluate("window.__fs.store['data/users/gD/settings']||{}"))
       ok('sheet: Sheet id saved only in the member\'s private space', sett.get('gsheetId') == 'ss1' and not any('ss1' in json.dumps(v) for k, v in (await D.evaluate("window.__fs.store")).items() if not k.startswith('data/users/gD')))
       await D.wait_for_timeout(500)

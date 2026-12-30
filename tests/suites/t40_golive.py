@@ -47,8 +47,9 @@ async def main():
       ok(f'2 {uid}: check-in submitted and sealed','sealed' in await pg.text_content('#subMsg'))
     await go(V,'checkin');ok('2 viewer: cannot submit a check-in','Viewer' in await V.text_content('#ciForm'))
     # 3. sealed until meeting, for everyone including admins
-    for uid in ['u5','u6','u4']:
-      await go(P_[uid],'meeting',1200);t=await P_[uid].text_content('#mtCards');ok(f'3 {uid}: check-ins sealed before the meeting','sealed until the meeting' in t and 'Amol revenue' not in t)
+    for uid in ['u6','u4']:
+      await go(P_[uid],'meeting',1200);t=await P_[uid].text_content('#mtCards');ok(f'3 {uid}: not submitted, check-ins sealed before the meeting','sealed for now' in t and 'Amol revenue' not in t)
+    await go(P_['u2'],'meeting',2000);t=await P_['u2'].text_content('#mtCards');ok('3 u2: submitted, so can read the others now (submit to read)','Amol revenue' in t and 'sealed for now' not in t)
     ok('3 member: cannot open check-ins early',await M.locator('#relNow').count()==0)
     # 4. superadmin opens at the meeting; everyone reads
     await go(A,'meeting',1200);await A.click('#relNow');await A.wait_for_timeout(300);await A.wait_for_timeout(2000)

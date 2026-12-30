@@ -33,6 +33,7 @@ function allowed(path, op, c, isList) {
   if (['checkins', 'xch', 'fin', 'notes', 'att', 'fac'].includes(top)) return w ? (c.owner || (c.invited && s[1] === c.myId)) : c.invited;
   if (top === 'data' && s[1] === 'users') return c.invited && s[2] === c.myId;
   if (top === 'fcm') return c.invited && s[1] === c.myId;
+  if (top === 'early') { if (w) return isAdmin(c); if (isList) return false; return isAdmin(c) || (c.invited && ('checkins/' + c.myId + '/m/' + s[1]) in store); }
   return false;
 }
 export function initializeFirestore() { return { fake: true } }

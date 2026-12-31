@@ -24,3 +24,5 @@ R('<input id="eD" type="date" value="${esc(E?.date||\'\')}">', '<input id="eD" t
 R("if(!S.evEdit&&d<today())return fieldErr('#eD','The date has already passed.');",
   "if(!S.evEdit&&d<today())return fieldErr('#eD','The date has already passed.');if(!S.evEdit&&d===today()&&$('#eS').value){const n=new Date(),hm=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');if($('#eS').value<=hm)return fieldErr('#eS','That time has already passed today.')}")
 R("const x={ym:S.vEdit,venue:", "if(mgr()&&$('#vDate')&&$('#vDate').value&&$('#vDate').value!==(S.cfg.dates?.[S.vEdit]||'')&&$('#vDate').value<today())return fieldErr('#vDate','Pick a meeting date from today on. Past meetings keep their date.');const x={ym:S.vEdit,venue:")
+
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'qa_round7.py'), encoding='utf-8').read())

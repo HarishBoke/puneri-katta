@@ -41,3 +41,6 @@ R("if(amt>10000000)return fieldErr('#lAmt','That amount looks too large. Check i
 R('<input id="eT"', '<input id="eT" maxlength="120"')
 R('<input id="eP"', '<input id="eP" maxlength="200"')
 R('<textarea id="eDt"', '<textarea id="eDt" maxlength="2000"')
+
+# Round 4 fixes live in their own file.
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'qa_round4.py'), encoding='utf-8').read())

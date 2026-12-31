@@ -38,21 +38,11 @@ async def main():
     F,M=pages['u2'],pages['u5']
     st=lambda pg:pg.evaluate("JSON.parse(localStorage.getItem('MOCKDB')||'{}')")
     await A.goto(U+'#guide');await A.goto(U+'#setup');await A.wait_for_timeout(700)
-    ok('calendar setting visible to superadmin',await A.is_visible('#c-cal'));ok('default calendar account',await A.input_value('#c-calo')=='harish.ivision@gmail.com')
+    # automatic calendar invites were retired (the job that sent them no longer runs): no switch that does nothing, a plain explanation instead
+    ok('no do-nothing calendar switch for the superadmin',await A.locator('#c-cal').count()==0 and 'Add to my calendar' in await A.text_content('#cfgForm'))
     await M.goto(U+'#guide');await M.goto(U+'#setup');await M.wait_for_timeout(700);ok('member has no calendar setting',not await M.is_visible('#c-cal'))
-    await A.check('#c-cal');await A.click('#cSave');await A.wait_for_timeout(800)
-    await F.goto(U+'#discipline');await F.wait_for_timeout(600);await F.click('#dTabs [data-dt="venue"]');await F.wait_for_timeout(300);await F.click('.vrow >> nth=0 >> [data-ved]');await F.fill('#vVen','Vaishali Hall');await F.fill('#vAddr','FC Road');await F.click('#vSt [data-vs="Booked"]');await F.click('#vSave');await F.wait_for_timeout(800)
-    await A.goto(U+'#guide');await A.goto(U+'#home');await A.wait_for_timeout(6500)
-    d=await st(A);feed=d.get('fac/u1/c/cal');ok('feed written by superadmin',bool(feed))
-    if feed:
-      ok('feed has 12 meetings',len(feed['meetings'])==12);m0=feed['meetings'][0]
-      ok('feed has venue + address',m0['venue']=='Vaishali Hall' and m0['address']=='FC Road');ok('feed has agenda + length',m0['mins']==235 and 'Centering (10 min)' in m0['agenda']);ok('feed has calendar account',feed['calOwner']=='harish.ivision@gmail.com')
-      ok('feed has no check-in content','sections' not in json.dumps(feed) and 'issue' not in json.dumps(feed))
-    ok('member app writes no feed',not any(k.startswith('fac/u5/c/cal') for k in d))
-    await F.goto(U+'#discipline');await F.wait_for_timeout(600);await F.click('#dTabs [data-dt="venue"]');await F.wait_for_timeout(300);await F.click('.vrow >> nth=0 >> [data-ved]');await F.click('#vSt [data-vs="Cancelled"]');await F.click('#vSave');await F.wait_for_timeout(800)
-    await A.goto(U+'#guide');await A.goto(U+'#home');await A.wait_for_timeout(6500);d=await st(A);ok('cancellation reaches feed',d['fac/u1/c/cal']['meetings'][0]['cancelled']==True)
-    await A.evaluate("claude.use('db').then(d=>d.doc('fac/u1/c/calstat').set({at:Date.now(),note:'12 events, 3 invitees'}))");await A.wait_for_timeout(500)
-    await A.goto(U+'#guide');await A.goto(U+'#setup');await A.wait_for_timeout(800);ok('sync status shown','Calendar synced' in await A.text_content('#cfgForm') and '12 events' in await A.text_content('#cfgForm'))
+    await A.click('#cSave');await A.wait_for_timeout(800);d=await st(A);ok('settings save without the calendar switch',(d.get('config/tg') or {}).get('calOn') in (False,None))
+    ok('no calendar feed is written any more',not any(k.endswith('/c/cal') for k in d))
     # group events
     await F.goto(U+'#guide');await F.goto(U+'#events');await F.wait_for_timeout(800)
     ok('finance sees add-event form',await F.is_visible('#eSave'))
@@ -69,13 +59,8 @@ async def main():
     ok('member sees event and meetings','Family picnic at Mulshi' in t and 'Monthly meeting' in t and 'Outing' in t)
     ok('member has add-to-calendar links',await M.locator('#evMain a[href*="calendar.google.com"]').count()>=2)
     ok('member cannot add or edit events',not await M.is_visible('#eSave') and await M.locator('[data-eved]').count()==0)
-    await A.goto(U+'#guide');await A.goto(U+'#home');await A.wait_for_timeout(6500);d=await st(A);feed=d['fac/u1/c/cal']
-    ok('feed has repeating rule for second Thursday',feed['series']['rrule']=='RRULE:FREQ=MONTHLY;BYDAY=2TH' and feed['series']['time']=='10:00')
-    ok('feed lists members by id only',set(feed['members'])>={'u1','u2','u5'} and '@' not in json.dumps(feed['members']))
-    ok('feed has the event',any(e['title']=='Family picnic at Mulshi' and e['start']=='09:00' for e in feed['events']))
     await F.goto(U+'#events');await F.wait_for_timeout(600);await F.click('[data-cv="list"]');await F.wait_for_timeout(200);await F.click('[data-evx]');await F.wait_for_timeout(300);await F.wait_for_timeout(900)
     await M.goto(U+'#guide');await M.goto(U+'#events');await M.wait_for_timeout(700);await M.click('[data-cv="list"]');await M.wait_for_timeout(200);ok('cancelled event marked','Cancelled' in await M.text_content('#evMain'))
-    await A.goto(U+'#guide');await A.goto(U+'#home');await A.wait_for_timeout(6500);d=await st(A);ok('cancellation in feed',any(e['cancelled'] for e in d['fac/u1/c/cal']['events']))
     await M.evaluate("claude.use('db').then(d=>d.doc('att/u5/ev/fake').set({at:Date.now(),eid:'zz',title:'Fake party',date:'2027-03-01'}))");await M.wait_for_timeout(500)
     await A.goto(U+'#events');await A.wait_for_timeout(700);await A.click('[data-cv="list"]');await A.wait_for_timeout(200);ok('member-forged event ignored','Fake party' not in await A.text_content('#evMain'))
     await M.click('[data-cv="month"]');await M.click('[data-cnav="1"]');await M.wait_for_timeout(300);await M.screenshot(path='/tmp/m_cal.png')

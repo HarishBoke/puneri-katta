@@ -103,7 +103,31 @@ function sttEngines() {
   const AC = window.AudioContext || window.webkitAudioContext;
   return { whisper: !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder && AC), browser: !!SR() };
 }
-let asrPipe = null;
+let asrPipe = null, asrWorker = null, asrSeq = 0;
+const ASR_SRC = `let p=null;
+self.onmessage=async e=>{const {id,pcm,opts}=e.data;try{
+ if(!p){const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3');T.env.allowLocalModels=false;
+  p=await T.pipeline('automatic-speech-recognition','onnx-community/whisper-base',{dtype:'q8',device:'wasm',progress_callback:x=>{if(x&&x.status==='progress'&&x.total)self.postMessage({id,type:'load',pct:Math.round(x.loaded/x.total*100)})}})}
+ const out=await p(pcm,opts);self.postMessage({id,type:'done',text:String((out&&out.text)||'')})
+}catch(err){self.postMessage({id,type:'error',msg:String((err&&err.message)||err)})}};`;
+// Whisper runs in a background worker so the screen stays responsive; if workers are not available it runs on the page.
+function asrWorkerGet() {
+  if (asrWorker === false) return null;
+  if (asrWorker) return asrWorker;
+  try { asrWorker = new Worker(URL.createObjectURL(new Blob([ASR_SRC], { type: 'text/javascript' })), { type: 'module' }) } catch (e) { asrWorker = false; return null }
+  return asrWorker;
+}
+function asrRun(pcm, opts, onLoad) {
+  const w = asrWorkerGet();
+  if (!w) return null;
+  return new Promise((res, rej) => {
+    const id = ++asrSeq;
+    const h = e => { const d = e.data || {}; if (d.id !== id) return; if (d.type === 'load') { onLoad && onLoad(d.pct); return } w.removeEventListener('message', h); w.removeEventListener('error', he); d.type === 'done' ? res(d.text) : rej(new Error(d.msg || 'transcription failed')) };
+    const he = () => { w.removeEventListener('message', h); asrWorker = false; rej(new Error('worker failed')) };
+    w.addEventListener('message', h); w.addEventListener('error', he);
+    w.postMessage({ id, pcm, opts });
+  });
+}
 async function loadWhisper(onProgress) {
   if (window.__PK_FAKE_WHISPER) return window.__PK_FAKE_WHISPER;
   if (asrPipe) return asrPipe;
@@ -116,6 +140,14 @@ async function loadWhisper(onProgress) {
   });
   return asrPipe;
 }
+// Whisper sometimes "hears" words in silence or loops on a phrase. Remove noise tags and collapse a phrase repeated 3+ times.
+function cleanAsr(t) {
+  t = String(t || '').replace(/\[(?:inaudible|blank[_ ]audio|music|silence|noise|applause|laughter)[^\]]*\]|\((?:inaudible|music|silence|noise)[^)]*\)/gi, ' ');
+  let prev; do { prev = t; t = t.replace(/\b((?:[\w'’-]+[\s,.;]+){1,8}?[\w'’-]+)(?:[\s,.;]+\1\b){2,}/gi, '$1') } while (t !== prev);
+  return t.replace(/\s{2,}/g, ' ').replace(/\s+([,.;!?])/g, '$1').trim();
+}
+const ASR_OPTS = { language: 'english', task: 'transcribe', no_repeat_ngram_size: 6 };
+const MAX_REC_MS = 5 * 60 * 1000;
 async function toPcm16k(blob) {
   const AC = window.AudioContext || window.webkitAudioContext;
   const ac = new AC(); let buf;
@@ -148,18 +180,42 @@ function makeDictation() {
       catch (e) { const err = new Error('Microphone not allowed'); err.code = 'not_granted'; throw err }
       chunks = []; rec = new MediaRecorder(stream);
       rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data) };
+      let cap = null;
       rec.onstop = async () => {
+        clearTimeout(cap); let note = '';
         try { stream.getTracks().forEach(t => t.stop()) } catch (e) {}
         setState('transcribing'); emit('p', { text: 'Transcribing on your phone…' });
         try {
-          const pipe = await loadWhisper(pct => emit('p', { text: `Getting the private voice model ready (one time only): ${pct}%` }));
           const pcm = await toPcm16k(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
-          emit('p', { text: 'Transcribing on your phone…' });
-          const out = await pipe(pcm, { chunk_length_s: 30, stride_length_s: 5, language: 'english', task: 'transcribe' });
-          emit('p', { text: '' }); const t = String(out?.text || '').trim(); if (t) emit('f', { text: t });
-        } catch (e) { emit('p', { text: 'Could not transcribe on this phone. Choose "Instant" voice below, or type.' }) }
-        setState('idle');
+          // split into ~25 s parts; skip near-silent parts (Whisper invents words in silence)
+          const SEG = 16000 * 25, parts = [];
+          for (let i = 0; i < pcm.length; i += SEG) parts.push(pcm.subarray(i, Math.min(pcm.length, i + SEG)));
+          const rms = a => { let s2 = 0; for (let i = 0; i < a.length; i += 4) s2 += a[i] * a[i]; return Math.sqrt(s2 / Math.max(1, a.length / 4)) };
+          let use = parts.map((a, i) => ({ a, i, r: rms(a) })).filter(x => x.a.length > 16000 * 0.6 || parts.length === 1);
+          const loud = use.filter(x => x.r > 0.004); if (loud.length) use = loud;
+          if (!use.length) { setState('idle'); emit('p', { text: 'We could not hear anything. Check the microphone and try again.' }); return }
+          const fake = window.__PK_FAKE_WHISPER;
+          let pipe = null; const texts = []; let raw = 0;
+          for (let n = 0; n < use.length; n++) {
+            emit('p', { text: use.length > 1 ? `Transcribing on your phone… part ${n + 1} of ${use.length}. You can keep using the app.` : 'Transcribing on your phone… You can keep using the app.' });
+            const seg = use[n].a.slice();
+            let txt = null;
+            if (fake) txt = String((await fake(seg, ASR_OPTS))?.text || '');
+            else {
+              const pr = asrRun(seg, ASR_OPTS, pct => emit('p', { text: `Getting the private voice model ready (one time only): ${pct}%` }));
+              if (pr) { try { txt = await pr } catch (e) { txt = null } }
+              if (txt == null) { pipe = pipe || await loadWhisper(pct => emit('p', { text: `Getting the private voice model ready (one time only): ${pct}%` })); txt = String((await pipe(seg, ASR_OPTS))?.text || '') }
+            }
+            raw += txt.length; texts.push(cleanAsr(txt));
+            await new Promise(r => setTimeout(r, 0));
+          }
+          const t = cleanAsr(texts.filter(Boolean).join(' '));
+          if (t) emit('f', { text: t });
+          note = !t ? 'Nothing clear came through. Try again closer to the phone, in a quieter place.' : (raw > 40 && t.length < raw * 0.6 ? 'Some of that was not clear, so repeated or unclear words were removed. Check the text before sorting.' : '');
+        } catch (e) { note = 'Could not transcribe on this phone. Choose "Instant" voice below, or type.' }
+        setState('idle'); emit('p', { text: note });
       };
+      cap = setTimeout(() => { if (rec && rec.state === 'recording') { emit('p', { text: 'Stopped at 5 minutes. Transcribing…' }); rec.stop() } }, MAX_REC_MS);
       rec.start(); setState('listening');
     },
     async stop() {
@@ -255,7 +311,7 @@ async function disablePush() {
 
 // What each person wants to hear about. Saved beside their device addresses (only they can read it);
 // the hourly sender reads it with server access. Defaults match scripts/send_reminders.py.
-const NOTIFY_DEFAULTS = { remind: true, lastCall: true, meetDay: true, checkins: true, members: true, goals: false, asks: true, joins: true };
+const NOTIFY_DEFAULTS = { remind: true, lastCall: true, meetDay: true, meetChange: true, checkins: true, members: true, goals: false, asks: true, joins: true };
 async function getNotifyPrefs() {
   try { const s = await getDoc(doc(fs, 'fcm', me.id)); return { ...NOTIFY_DEFAULTS, ...((s.exists() && s.data().prefs) || {}) } } catch (e) { return { ...NOTIFY_DEFAULTS } }
 }

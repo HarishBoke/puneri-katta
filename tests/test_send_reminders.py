@@ -111,5 +111,20 @@ s4 = dict(base); st, sent, _ = run(s4, {'TODAY': '2027-01-14'})
 ok('meeting-day note to every active member, viewers included', sorted(t for t, _ in sent) == ['good-A', 'good-B', 'good-C', 'good-F', 'stale-A'] and sent[0][1]['title'] == 'Meeting today at 3:00 pm')
 s5 = dict(base); s5['fcm/A'] = {'prefs': {'remind': False}}; st, sent, _ = run(s5, {'TODAY': '2027-01-05'})
 ok('a member can turn check-in reminders off', 'good-A' not in [t for t, _ in sent] and 'good-F' in [t for t, _ in sent])
+
+# meeting changes
+s6 = dict(base); st, sent, _ = run(s6, {'TODAY': '2027-01-05', 'NOW_MS': str(T('2027-01-05'))})
+st, sent, _ = run(s6, {'TODAY': '2027-01-05', 'NOW_MS': str(T('2027-01-05', 10))})
+ok('no meeting-change notice when nothing changed', not any('Meeting updated' in d['title'] for _, d in sent))
+s6['config/tg'] = {**s6['config/tg'], 'meetTime': '16:00'}; s6['fcm/C'] = {'prefs': {'meetChange': False}}
+st, sent, _ = run(s6, {'TODAY': '2027-01-05', 'NOW_MS': str(T('2027-01-05', 11))})
+mc = sorted(t for t, d in sent if d['title'].startswith('Meeting updated'))
+ok('when the meeting time changes, members hear "Meeting updated" with the new time', 'good-A' in mc and 'good-F' in mc and any('4:00 pm' in d['title'] for _, d in sent))
+ok('a member who turned meeting changes off does not', 'good-C' not in mc)
+st, sent, _ = run(s6, {'TODAY': '2027-01-05', 'NOW_MS': str(T('2027-01-05', 12))})
+ok('the change is announced once', not any('Meeting updated' in d['title'] for _, d in sent))
+s6['config/tg'] = {**s6['config/tg'], 'agendas': {'2027-01': [{'t': 'Centering', 'm': 10}, {'t': 'Check-ins', 'm': 150}]}}
+st, sent, _ = run(s6, {'TODAY': '2027-01-05', 'NOW_MS': str(T('2027-01-05', 13))})
+ok('an agenda change is announced too', any(d['title'].startswith('Meeting updated') for t, d in sent if t == 'good-A'))
 print('TOTAL', sum(res), '/', len(res))
 sys.exit(0 if all(res) else 1)

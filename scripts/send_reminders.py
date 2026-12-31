@@ -7,7 +7,8 @@ notification choices. Encrypted group content is never read, so notifications ca
 
 Once a day (first run after 08:00 IST): check-in reminders on the reminder days, a last-day
 reminder on the day check-ins close, and a meeting-day note on the morning of the meeting.
-Every run: join requests (to admins), newly approved members (welcome to them, news to others),
+Every run: join requests (to admins), newly approved members (welcome to them, news to others), a change to the
+next meeting's date, time or agenda,
 check-ins submitted, new goals and new Exchange posts, to whoever has that choice turned on.
 Each person's choices live at fcm/{id}.prefs; what was already sent lives at notify/state.
 
@@ -112,7 +113,7 @@ def push_to(uid, data, stats):
 def fmt(dt): return dt.strftime('%A %-d %b'), dt.strftime('%-I:%M %p').lower()
 
 # What each person hears about, unless they change it in My profile.
-PREFS = {'remind': True, 'lastCall': True, 'meetDay': True, 'checkins': True, 'members': True, 'goals': False, 'asks': True, 'joins': True}
+PREFS = {'remind': True, 'lastCall': True, 'meetDay': True, 'meetChange': True, 'checkins': True, 'members': True, 'goals': False, 'asks': True, 'joins': True}
 MARGIN = 2 * 3600 * 1000   # look back this far past the last run, for late-arriving writes; 'sent' stops repeats
 
 def is_admin(r): return bool(r.get('ok')) and (bool(r.get('admin')) or r.get('role') in ('admin', 'facilitator'))
@@ -170,6 +171,7 @@ def main():
     except Exception: state = None
     st = state or {'ok': [], 'pend': [], 'sent': {}, 'daily': '', 'lo': now_ms}
     month = datetime(int(ym[:4]), int(ym[5:]), 1).strftime('%B')
+    msig = meet.isoformat() + '|' + json.dumps((cfg.get('agendas') or {}).get(ym) or cfg.get('agendaT') or 'standard', sort_keys=True)
     print(f'next meeting {meet.isoformat()} ({ym}); deadline {deadline.isoformat()}; {days} days to go; reminder days {remind}; first run {state is None}')
 
     # Once a day: reminders
@@ -230,8 +232,15 @@ def main():
                 if event(f'xch:{u}:{pid}', x.get('at')):
                     for o in people:
                         if o != u: R.add(o, {'title': f'{nm(u)} posted on the Exchange', 'body': 'A new need, lead or recommendation. Can you help?', 'url': '/#exchange', 'tag': f'pk-xch-{pid}'}, 'asks')
+        # the next meeting's date, time or agenda changed since the last run
+        if st.get('msig', {}).get(ym) and st['msig'][ym] != msig:
+            stats['events'] += 1
+            d2, t2 = fmt(meet)
+            for o in people:
+                R.add(o, {'title': f'Meeting updated: {d2}, {t2}', 'body': 'The date, time or agenda of the next meeting changed. Open the Meeting page and update your calendar.', 'url': '/#meeting', 'tag': f'pk-mchg-{ym}'}, 'meetChange')
         for k in [k for k, t in sent.items() if t < now_ms - 14 * 86400000]: sent.pop(k)
     st['ok'], st['pend'], st['lo'] = sorted(people), sorted(pend), now_ms - MARGIN if state is not None else now_ms
+    st.setdefault('msig', {})[ym] = msig
     R.deliver()
     if mode != 'dry': put_state(st)
     print('RESULT', json.dumps(stats))

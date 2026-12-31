@@ -55,7 +55,7 @@ async def main():
       await D.click('[data-st=review]'); await D.wait_for_timeout(600)
       rv = await D.inner_text('#aiCard')
       ok('BUG-01: the score is labelled as check-in quality', 'check-in quality' in rv and 'It is not your pulse' in rv)
-      ok('BUG-01: each area shows the member\'s own pulse beside the quality score', 'your pulse 10/10' in rv and 'your pulse 1/10' in rv and 'quality' in rv)
+      ok('BUG-01: each area shows the member\'s own pulse beside the quality score', 'your pulse 10/10' in rv.lower() and 'your pulse 1/10' in rv.lower() and 'quality' in rv)
       await D.click('#subBtn'); await D.wait_for_timeout(1200)
       if 'below the bar' in (await D.inner_text('#subCard')).lower(): await D.click('#subBtn'); await D.wait_for_timeout(1500)
 

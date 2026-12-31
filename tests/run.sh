@@ -47,6 +47,11 @@ q4=$(FBTEST_DIR="$ROOT/.fbtest" timeout 900 python3 tests/t_qa4.py 2>&1) || fail
 echo "$q4" | grep -E "^FAIL|TOTAL" || true
 echo "$q4" | grep -q "^FAIL" && fail=1
 echo "$q4" | grep -qE "TOTAL ([0-9]+) / \1" || fail=1
+echo "== QA round 5 (live testing, 31 Dec evening)"
+q5=$(FBTEST_DIR="$ROOT/.fbtest" timeout 900 python3 tests/t_qa5.py 2>&1) || fail=1
+echo "$q5" | grep -E "^FAIL|TOTAL" || true
+echo "$q5" | grep -q "^FAIL" && fail=1
+echo "$q5" | grep -qE "TOTAL ([0-9]+) / \1" || fail=1
 cd "$W"
 for t in t7 t13 t15 t19 t30_roles t31_fund t32_meeting t34_people t35_events t36_toast t37_voice t38_validate t40_golive t41_qa t42_editor; do
   try=0; ok=0

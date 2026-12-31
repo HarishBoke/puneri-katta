@@ -55,3 +55,6 @@ s = s.replace("pLabel(l.date?quarter(l.date):l.q)", "pLabel(l.q||(l.date&&quarte
 # Q4-08 (cont.): use the last 12 months of check-ins (a January check-in written in December still counts).
 R("if(!sample){const y=String(new Date().getFullYear()),ms=Object.keys(S.full||{}).filter(m=>m.startsWith(y)).sort();if(!ms.length){o.textContent='No submitted check-ins this year yet. Your year in review is ready once you have submitted at least one.';return}",
   "if(!sample){const ms=Object.keys(S.full||{}).sort().slice(-12),y=ms.length?(ms[0].slice(0,4)===ms[ms.length-1].slice(0,4)?ms[0].slice(0,4):ms[0].slice(0,4)+'\u2013'+ms[ms.length-1].slice(0,4)):'';if(!ms.length){o.textContent='No submitted check-ins yet. Your year in review is ready once you have submitted at least one.';return}")
+
+# Round 5 fixes live in their own file.
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'qa_round5.py'), encoding='utf-8').read())

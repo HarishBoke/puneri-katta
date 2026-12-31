@@ -52,6 +52,11 @@ q5=$(FBTEST_DIR="$ROOT/.fbtest" timeout 900 python3 tests/t_qa5.py 2>&1) || fail
 echo "$q5" | grep -E "^FAIL|TOTAL" || true
 echo "$q5" | grep -q "^FAIL" && fail=1
 echo "$q5" | grep -qE "TOTAL ([0-9]+) / \1" || fail=1
+echo "== QA round 6 (RBAC: Viewer with every permission revoked)"
+q6=$(FBTEST_DIR="$ROOT/.fbtest" timeout 900 python3 tests/t_qa6.py 2>&1) || fail=1
+echo "$q6" | grep -E "^FAIL|TOTAL" || true
+echo "$q6" | grep -q "^FAIL" && fail=1
+echo "$q6" | grep -qE "TOTAL ([0-9]+) / \1" || fail=1
 cd "$W"
 for t in t7 t13 t15 t19 t30_roles t31_fund t32_meeting t34_people t35_events t36_toast t37_voice t38_validate t40_golive t41_qa t42_editor; do
   try=0; ok=0

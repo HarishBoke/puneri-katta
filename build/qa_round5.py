@@ -55,3 +55,6 @@ function renderHero(){setTimeout(renderMeetChange,0);""")
 # Q5-08 (cont.): members can choose a push notification for meeting changes.
 R("['meetDay','Meeting day','The morning of the meeting, with the start time'],",
   "['meetDay','Meeting day','The morning of the meeting, with the start time'],\n  ['meetChange','Meeting changes','When the date, time or agenda of the next meeting changes'],")
+
+# Round 6 fixes live in their own file.
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'qa_round6.py'), encoding='utf-8').read())
